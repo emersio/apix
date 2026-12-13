@@ -30,7 +30,7 @@ fn launch_bytes() -> Result<Response, String> {
 #[tauri::command]
 fn report_problem(app: tauri::AppHandle) -> Result<(), String> {
     app.opener()
-        .open_url("https://github.com/terminalis/apix/issues", None::<&str>)
+        .open_url("https://apixeditor.com/feedback/", None::<&str>)
         .map_err(|e| e.to_string())
 }
 
