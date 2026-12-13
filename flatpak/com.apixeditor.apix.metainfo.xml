@@ -68,6 +68,11 @@
   </supports>
 
   <releases>
+    <release version="1.0.2" date="2026-12-13">
+      <description>
+        <p>Report a problem opens apixeditor.com/feedback/, which takes you to Apix's issues on GitHub.</p>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-12">
       <description>
         <p>The Flatpak app ID is now com.apixeditor.apix.</p>
