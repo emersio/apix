@@ -38,5 +38,5 @@ Both need the GitHub repository and the website's screenshots to be reachable.
 ## Distribution
 
 Each release attaches the bundle to its GitHub Release, then starts `publish.yml` in
-[terminalis/terminalis.github.io](https://github.com/terminalis/terminalis.github.io), which adds it to the signed
+[emersio/emersio.github.io](https://github.com/emersio/emersio.github.io), which adds it to the signed
 repository that installs update from.
