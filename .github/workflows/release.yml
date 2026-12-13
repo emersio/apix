@@ -98,6 +98,11 @@ jobs:
       actions: read
     timeout-minutes: 10
     steps:
+      - name: Check that PACKAGES_REPO is set
+        env:
+          PACKAGES_REPO: ${{ vars.PACKAGES_REPO }}
+        run: test -n "$PACKAGES_REPO" || { echo "::error::The PACKAGES_REPO Actions variable is not set"; exit 1; }
+
       - uses: actions/checkout@v7
 
       - uses: actions/download-artifact@v8
@@ -123,4 +128,5 @@ jobs:
       - name: Add the bundle to the Flatpak repository
         env:
           GH_TOKEN: ${{ secrets.FLATPAK_REPO_TOKEN }}
-        run: gh workflow run publish.yml --repo terminalis/terminalis.github.io --ref main
+          PACKAGES_REPO: ${{ vars.PACKAGES_REPO }}
+        run: gh workflow run publish.yml --repo "$PACKAGES_REPO" --ref main
