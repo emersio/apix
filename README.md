@@ -61,6 +61,7 @@ npm run typecheck
 npm test
 npm run build
 node tools/check-contract.mjs
+node tools/check-permissions.mjs
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
