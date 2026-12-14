@@ -1,3 +1,14 @@
+# Builds an unsigned MSIX from the current release build.
+#
+# Prereqs: a release build in src-tauri/target/release.
+# Windows SDK provides makeappx.exe.
+#
+#   pwsh tools\package-msix.ps1                 # version from Package.appxmanifest
+#   pwsh tools\package-msix.ps1 -Version 1.2.3  # override (CI passes package.json's version)
+#
+# -Version takes X.Y.Z and sets the package version to X.Y.Z.0 (the Store
+# reserves the 4th part) WITHOUT editing the committed manifest, so CI keeps the
+# MSIX version locked to the release tag with a single source of truth.
 param([string]$Version)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -25,14 +36,18 @@ $payload = Join-Path $env:TEMP 'apix-msix-payload'
 if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Force $payload | Out-Null
 Copy-Item $files $payload
-Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'LICENSE-EXCEPTION.txt'), (Join-Path $root 'THIRD_PARTY_NOTICES.txt') $payload
 Copy-Item (Join-Path $root 'Assets') (Join-Path $payload 'Assets') -Recurse
 
+# The (?m)^\s*Version=" anchor matches only the Identity line, not the
+# MinVersion / MaxVersionTested attributes on the Dependencies element.
 $enc = New-Object System.Text.UTF8Encoding($false)
 $mxText = [IO.File]::ReadAllText($manifest)
 $mxText = $mxText -replace '(?m)^(\s*)Version="[\d.]+"', ('${1}Version="' + $ver + '"')
 [IO.File]::WriteAllText((Join-Path $payload 'AppxManifest.xml'), $mxText, $enc)
 
+# Index the payload's resources. Without resources.pri Windows can't pick the
+# icon for each size (such as the 24 px unplated taskbar icon) and shows the
+# plain tile on an accent-coloured plate instead. makepri sits beside makeappx.
 $makepri = Join-Path (Split-Path $makeappx -Parent) 'makepri.exe'
 $priConfig = Join-Path $env:TEMP 'apix-priconfig.xml'
 & $makepri createconfig /cf $priConfig /dq en-US /o | Out-Null

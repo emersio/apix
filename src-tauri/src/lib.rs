@@ -34,6 +34,16 @@ fn report_problem(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn open_notices(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(
+            "https://apixeditor.com/THIRD_PARTY_NOTICES.txt",
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -61,6 +71,7 @@ pub fn run() {
             launch_path,
             launch_bytes,
             report_problem,
+            open_notices,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
