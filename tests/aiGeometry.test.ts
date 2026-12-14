@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoRotate, expandPlan, fillContext, nearestEditSize, smartLayout, superScaleAllowed, toAspect } from "./aiGeometry";
+import { autoRotate, expandPlan, fillContext, nearestEditSize, smartLayout, superScaleAllowed, toAspect } from "../src/aiGeometry";
 
 describe("edit sizes", () => {
   it("picks the closest aspect", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createImg, type Img } from "./ops/img";
-import { bestHealOffset, disperse, falloff, healPoisson, healSoft, liquifyDab, newField, warpRegion } from "./retouch";
+import { createImg, type Img } from "../src/ops/img";
+import { bestHealOffset, disperse, falloff, healPoisson, healSoft, liquifyDab, newField, warpRegion } from "../src/retouch";
 
 function gradientImg(w: number, h: number): Img {
   const img = createImg(w, h);

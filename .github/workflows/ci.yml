@@ -30,7 +30,7 @@ jobs:
           cache: npm
       - run: npm ci
 
-      - name: Type-check and build the page
+      - name: Build the page Tauri embeds
         run: npm run build
 
       - name: Check formatting
@@ -68,4 +68,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test

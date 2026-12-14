@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aspectFrom, fitAspect, intersect, normRect, unionPoint } from "./geometry";
+import { aspectFrom, fitAspect, intersect, normRect, unionPoint } from "../src/geometry";
 
 describe("geometry", () => {
   it("normalizes a dragged rect in any direction", () => {

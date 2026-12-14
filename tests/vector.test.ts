@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitRect, justifyGap, recenter, rotatedSize, starPoints, wrapLines } from "./vector";
+import { fitRect, justifyGap, recenter, rotatedSize, starPoints, wrapLines } from "../src/vector";
 
 const mono = (s: string) => s.length * 10;
 

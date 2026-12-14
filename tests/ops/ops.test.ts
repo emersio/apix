@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { adjustments } from "./adjustments";
-import { curveLut, lookup3d, parseCube } from "./curves";
-import { filters, lensBlur } from "./filters";
-import { blendThroughMask, blurImg, createImg, hslToRgb, rgbToHsl, type Img } from "./img";
-import { defaults, type Op } from "./types";
+import { adjustments } from "../../src/ops/adjustments";
+import { curveLut, lookup3d, parseCube } from "../../src/ops/curves";
+import { filters, lensBlur } from "../../src/ops/filters";
+import { blendThroughMask, blurImg, createImg, hslToRgb, rgbToHsl, type Img } from "../../src/ops/img";
+import { defaults, type Op } from "../../src/ops/types";
 
 const all: Op[] = [...adjustments, ...filters];
 const op = (id: string) => all.find((o) => o.id === id)!;

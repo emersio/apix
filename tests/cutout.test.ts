@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRamp, gradientRamp, paintCoverage, startMask } from "./cutout";
+import { applyRamp, gradientRamp, paintCoverage, startMask } from "../src/cutout";
 
 describe("cutout", () => {
   it("starts all hidden for Keep and all visible for Remove when the layer has no mask", () => {

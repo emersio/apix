@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { combine, cropMask, decode, edgeSegments, encode, floodSelect, invertMask, isEmpty } from "./selection";
-import type { Img } from "./ops/img";
+import { combine, cropMask, decode, edgeSegments, encode, floodSelect, invertMask, isEmpty } from "../src/selection";
+import type { Img } from "../src/ops/img";
 
 const m = (...v: number[]) => Uint8Array.from(v);
 

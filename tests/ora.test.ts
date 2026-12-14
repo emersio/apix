@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { blendOf, compositeOp, parseStack, stackXml, type OraImage } from "./ora";
-import { imagePdf } from "./pdf";
-import { crc32, unzip, zip } from "./zip";
+import { blendOf, compositeOp, parseStack, stackXml, type OraImage } from "../src/ora";
+import { imagePdf } from "../src/pdf";
+import { crc32, unzip, zip } from "../src/zip";
 
 describe("zip", () => {
   it("computes the standard CRC-32", () => {

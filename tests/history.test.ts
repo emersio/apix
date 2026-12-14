@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { History, type Command } from "./history";
+import { History, type Command } from "../src/history";
 
 function counter() {
   const state = { value: 0 };
