@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { croppedFrame, frameOf, restoreFrame, type Doc, type Layer } from "./doc";
+import { croppedFrame, frameOf, restoreFrame, type Doc, type Layer } from "../src/doc";
 
 function layer(id: number, x: number, y: number): Layer {
   return { id, name: `L${id}`, canvas: {} as HTMLCanvasElement, mask: null, x, y, opacity: 1, visible: true, blend: "source-over", vector: null };

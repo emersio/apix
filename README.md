@@ -57,6 +57,7 @@ The first build downloads ONNX Runtime, which runs the AI models.
 ### Checks
 
 ```
+npm run typecheck
 npm test
 npm run build
 cargo fmt --check --manifest-path src-tauri/Cargo.toml

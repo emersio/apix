@@ -13,7 +13,7 @@ import {
   quadBounds,
   warpToQuad,
   type Quad,
-} from "./transform";
+} from "../src/transform";
 
 describe("distance transform", () => {
   it("measures Euclidean distance to the nearest feature pixel", () => {

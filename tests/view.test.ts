@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cover, fit, nextZoom, toDoc, toScreen, zoomAt } from "./view";
+import { cover, fit, nextZoom, toDoc, toScreen, zoomAt } from "../src/view";
 
 describe("view math", () => {
   const v = { zoom: 2, panX: 10, panY: 20 };

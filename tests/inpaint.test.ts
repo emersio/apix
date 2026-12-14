@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contextRect, inpaint } from "./inpaint";
-import type { Img } from "./ops/img";
+import { contextRect, inpaint } from "../src/inpaint";
+import type { Img } from "../src/ops/img";
 
 function stripes(w: number, h: number, period: number): Img {
   const data = new Uint8ClampedArray(w * h * 4);
