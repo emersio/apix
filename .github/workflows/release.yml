@@ -72,30 +72,31 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
       - name: Build the exe
         run: npm run tauri build
 
-      - name: Package the MSIX for the Microsoft Store
+      - name: Package MSIX for the Microsoft Store
         shell: pwsh
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: ./tools/package-msix.ps1 -Version $env:VERSION
 
-      - name: Attach the MSIX to the run
+      - name: Attach MSIX to the run
         uses: actions/upload-artifact@v7
         with:
           path: out/Apix_*.msix
           archive: false
 
   publish:
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     needs: [version, build-windows]
     permissions:
       contents: write
       actions: read
+    if: github.ref_type == 'tag'
     timeout-minutes: 10
     steps:
       - name: Check that PACKAGES_REPO is set
@@ -116,7 +117,7 @@ jobs:
           RUN: ${{ needs.version.outputs.flatpak-run }}
         run: gh run download "$RUN" -n apix-flatpak-x86_64 -D dist
 
-      - name: Publish the release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -125,6 +126,7 @@ jobs:
             dist/*_x86_64.flatpak \
             --verify-tag --generate-notes --title "Apix $VERSION"
 
+      # GITHUB_TOKEN can't start workflows in another repository, so this uses a separate token.
       - name: Add the bundle to the Flatpak repository
         env:
           GH_TOKEN: ${{ secrets.FLATPAK_REPO_TOKEN }}
