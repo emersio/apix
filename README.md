@@ -62,9 +62,14 @@ npm test
 npm run build
 node tools/check-contract.mjs
 node tools/check-permissions.mjs
+node tools/check-notices.mjs
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
+
+`THIRD_PARTY_NOTICES.txt` is regenerated with `node tools/notices.mjs`, which needs
+[cargo-about](https://github.com/EmbarkStudios/cargo-about), when `package-lock.json` or `src-tauri/Cargo.lock`
+changes; `node tools/check-notices.mjs` fails on a library it neither credits nor lists as not built.
 
 ### Packages
 
