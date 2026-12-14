@@ -36,7 +36,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
-      - name: Run Rust tests
+      - name: Run tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   test-windows:
@@ -54,7 +54,7 @@ jobs:
       - name: Build the page Tauri embeds
         run: npm run build
 
-      - name: Run Rust tests
+      - name: Run tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   page:
