@@ -45,6 +45,9 @@ jobs:
       - name: Check permissions
         run: node tools/check-permissions.mjs
 
+      - name: Check third-party notices
+        run: node tools/check-notices.mjs
+
   test-windows:
     runs-on: windows-latest
     timeout-minutes: 45
