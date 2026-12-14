@@ -24,7 +24,7 @@ import { cutoutTool } from "./tools/cutoutTool";
 import { lassoTool, marqueeTool, wandTool } from "./tools/select";
 import type { ToolEvent } from "./tools/tool";
 import { mountMenubar } from "./ui/menubar";
-import { noticesDialog } from "./ui/notices";
+import { licenseDialog } from "./ui/license";
 import { shortcutsDialog } from "./ui/shortcuts";
 import { runOp } from "./ui/opDialog";
 import { mountDock } from "./ui/dock";
@@ -103,7 +103,7 @@ const filterActions = filterGroups.map((g) => opActions(editor, g, openOp));
 const menus = buildMenus(actions, adjustActions, filterActions, [
   { label: "Keyboard shortcuts…", run: () => shortcutsDialog(menus, editor.tools), enabled: () => true },
   { label: "Report a problem…", run: () => void invoke("report_problem").catch(reportError), enabled: () => true },
-  { label: "Third-party notices…", run: noticesDialog, enabled: () => true },
+  { label: "License…", run: () => licenseDialog(reportError), enabled: () => true },
 ]);
 mountMenubar($("menubar"), menus);
 mountToolbar($("toolbar"), editor);

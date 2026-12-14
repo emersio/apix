@@ -652,11 +652,11 @@ dialog input[type="number"] {
   width: 640px;
 }
 
-.notices-dialog {
+.license-dialog {
   width: 720px;
 }
 
-.notices-dialog pre {
+.license-dialog pre {
   margin: 0 0 14px;
   padding: 8px;
   height: 65vh;
