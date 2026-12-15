@@ -43,7 +43,7 @@ flowchart LR
 | File | What it owns |
 |---|---|
 | `main.rs` | Calls `apix_lib::run`, and hides the console window in release builds on Windows. |
-| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window and the command list. It holds `launch_path` and `launch_bytes` (the first command-line argument, when it is a file), and `report_problem`, `open_notices` and `open_terms`, which open three fixed apixeditor.com pages in the browser. |
+| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window and the command list. It holds `launch_path` and `launch_bytes` (the first command-line argument, when it is a file), and `open_feedback`, `open_notices`, `open_privacy` and `open_terms`, which open four fixed apixeditor.com pages in the browser. |
 | `models.rs` | The four downloadable models (`mask-standard`, `mask-hq`, `upscale-x2`, `upscale-x4`), each with a Hugging Face URL pinned to a commit, a size and a SHA-256. Status, download into `models/` under the app data folder, and removal. |
 | `infer.rs` | ONNX Runtime through `ort`: one environment, with DirectML on Windows and CoreML on macOS, and one cached session per model. `segment` and `upscale` take raw RGBA bodies and return raw bytes. |
 | `provider.rs` | The generative provider: `ai_key_set`, `ai_key_clear`, `ai_key_state`, the key's storage, and `ai_edit`, which posts a multipart request to `{base URL}/images/edits`. |

@@ -14,7 +14,7 @@ export function licenseDialog(reportError: (err: unknown) => void) {
   dialog.append(
     el("h2", {}, "License"),
     text,
-    el("div", { class: "row end" }, button("Third-party notices", notices), button("Close", close, "primary")),
+    el("div", { class: "row end" }, button("Third-Party Notices", notices), button("Close", close, "primary")),
   );
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
