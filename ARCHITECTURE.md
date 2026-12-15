@@ -43,7 +43,7 @@ flowchart LR
 | File | What it owns |
 |---|---|
 | `main.rs` | Calls `apix_lib::run`, and hides the console window in release builds on Windows. |
-| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window and the command list. It holds `launch_path` and `launch_bytes` (the first command-line argument, when it is a file), and `report_problem` and `open_notices`, which open two fixed apixeditor.com pages in the browser. |
+| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window and the command list. It holds `launch_path` and `launch_bytes` (the first command-line argument, when it is a file), and `report_problem`, `open_notices` and `open_terms`, which open three fixed apixeditor.com pages in the browser. |
 | `models.rs` | The four downloadable models (`mask-standard`, `mask-hq`, `upscale-x2`, `upscale-x4`), each with a Hugging Face URL pinned to a commit, a size and a SHA-256. Status, download into `models/` under the app data folder, and removal. |
 | `infer.rs` | ONNX Runtime through `ort`: one environment, with DirectML on Windows and CoreML on macOS, and one cached session per model. `segment` and `upscale` take raw RGBA bodies and return raw bytes. |
 | `provider.rs` | The generative provider: `ai_key_set`, `ai_key_clear`, `ai_key_state`, the key's storage, and `ai_edit`, which posts a multipart request to `{base URL}/images/edits`. |
@@ -88,7 +88,7 @@ flowchart LR
 | `.github/workflows/flatpak.yml` | On pull requests that touch the packaging or the dependencies: checks that the metainfo has an entry for the version, generates the offline sources, and lints and builds the bundle in Flathub's CI image. |
 | `tools/package-msix.ps1`, `Package.appxmanifest`, `Assets/` | Microsoft Store packaging: an unsigned MSIX from the release build. `tauri.windows.conf.json` turns off Tauri's own bundling on Windows. |
 | `flatpak/`, `tools/flatpak-cargo-sources.sh`, `tools/flatpak-node-sources.sh` | The Flatpak: its manifest (GNOME runtime; Wayland with X11 fallback, the GPU and the network), desktop file, metainfo and lint exceptions, and the scripts that list every crate and npm package as a source for the offline build. ONNX Runtime comes from an archive pinned by hash. The app identifier is `com.apixeditor`, and the Flatpak ID `com.apixeditor.apix`. |
-| `website/` | The website (home, privacy and feedback pages), deployed to GitHub Pages by `pages.yml`, which adds `THIRD_PARTY_NOTICES.txt`. |
+| `website/` | The website (home, privacy, terms and feedback pages), deployed to GitHub Pages by `pages.yml`, which adds `THIRD_PARTY_NOTICES.txt`. |
 
 ## From an action to history
 
