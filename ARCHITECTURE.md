@@ -1,0 +1,202 @@
+# Architecture
+
+Apix is a Tauri 2 desktop image editor. It has two halves that ship together in one binary:
+
+- **`src/`**, the TypeScript frontend, built by Vite. It owns the document, its layers and history, every tool,
+  filter and adjustment, rendering, and reading and writing image files.
+- **`src-tauri/src/`**, the Rust core. It owns the on-device models (download, hash check, inference), the
+  connection to the generative provider and its API key, loading an image from a URL, and the file passed at launch.
+
+The webview reaches the core through the commands registered in `src-tauri/src/lib.rs`; `main.rs` only calls
+`apix_lib::run`. The capability file (`src-tauri/capabilities/default.json`) grants `core:default`, window destroy
+and set-fullscreen, the dialog plugin's open and save, and the fs plugin's read-file and write-file. The webview
+opens and saves files itself, through those two plugins. `tauri.conf.json` sets no CSP (`"csp": null`). The window
+is built in `setup` with clipboard access enabled, and native drag and drop is off, so the page handles drops as
+DOM events.
+
+```mermaid
+flowchart LR
+  subgraph Webview["Webview · src/"]
+    UI["ui/* · actions.ts"] --> ED["Editor: doc · history · preview"]
+    T["tools/*"] --> ED
+    UI --> OD["ui/opDialog"] --> RN["ops/runner"] -->|postMessage| WK["ops/worker"]
+    ED --> RD["render.ts"]
+    UI --> IO["io.ts · project.ts"]
+    UI --> AI["aiFeatures.ts · ai.ts"]
+  end
+  IO -->|"dialog + fs plugins"| FILES[("image and .ora files")]
+  AI -->|invoke| C["lib.rs commands"]
+  IO -->|"invoke fetch_url · launch_*"| C
+  C --> M["models.rs"] --> HF["huggingface.co"]
+  M --> MD[("app data/models/*.onnx")]
+  C --> I["infer.rs · ort"] --> MD
+  C --> P["provider.rs"] --> PR["provider /images/edits"]
+  P --> KS[("Credential Manager · Keychain · Secret portal keyring")]
+  C --> N["net.rs"]
+  C -. "events: model-progress · upscale-progress" .-> AI
+```
+
+## Module map
+
+### Rust core: `src-tauri/src/`
+
+| File | What it owns |
+|---|---|
+| `main.rs` | Calls `apix_lib::run`, and hides the console window in release builds on Windows. |
+| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window and the command list. It holds `launch_path` and `launch_bytes` (the first command-line argument, when it is a file), and `report_problem` and `open_notices`, which open two fixed apixeditor.com pages in the browser. |
+| `models.rs` | The four downloadable models (`mask-standard`, `mask-hq`, `upscale-x2`, `upscale-x4`), each with a Hugging Face URL pinned to a commit, a size and a SHA-256. Status, download into `models/` under the app data folder, and removal. |
+| `infer.rs` | ONNX Runtime through `ort`: one environment, with DirectML on Windows and CoreML on macOS, and one cached session per model. `segment` and `upscale` take raw RGBA bodies and return raw bytes. |
+| `provider.rs` | The generative provider: `ai_key_set`, `ai_key_clear`, `ai_key_state`, the key's storage, and `ai_edit`, which posts a multipart request to `{base URL}/images/edits`. |
+| `net.rs` | `fetch_url`: a GET for http and https URLs only, with a 60 s timeout, returning the body as raw bytes. |
+
+### Frontend: `src/`
+
+| File | What it owns |
+|---|---|
+| `main.ts` | The entry point. It creates the `Editor`, the `OpRunner` and the 26 tools of the toolbar (free transform and free distort are two more, started from the Edit menu), mounts the UI, routes pointer, wheel, key, paste and drop events, and asks before closing with unsaved changes. |
+| `editor.ts` | `Editor`: the open `Doc`, its `History`, the view, the active tool, the colors, the live `preview`, and change and render listeners. `dirty` compares the history's current command with the one last saved. |
+| `doc.ts` | The data model. A `Layer` has a canvas, an optional mask canvas, an offset, opacity, visibility, one of 16 blend modes and optional vector content. Also frames (size plus layer offsets) and canvas helpers. |
+| `history.ts`, `commands.ts` | `History`, a linear stack of `Command`s (`label`, `undo`, `redo`) capped at 100 entries, and the command builders: pixel edits (before and after `ImageData` for a rect), layer add, delete, reorder, move and properties, frame, selection and canvas changes, and `compound`. A selection is kept run-length encoded in its command. |
+| `compose.ts`, `render.ts` | Drawing one layer with its opacity, blend mode, mask and an optional preview; flattening; and the viewport renderer, which redraws on the next animation frame and adds the selection outline and the tool's overlay. |
+| `layers.ts`, `image.ts`, `masks.ts`, `edit.ts` | Duplicate, merge and flatten; document rotate, flip, resize, canvas size, crop, trim and background; layer masks; and the in-app clipboard, fill, stroke and layer rotation. |
+| `selection.ts`, `transform.ts`, `geometry.ts`, `view.ts` | Selection masks (combine modes, magic wand, marching-ant edges, run-length encoding), mask geometry, the distance transform and homographies, rects, and view math. |
+| `vector.ts` | Text, shape and frame layers: their content, layout and `renderVector`. |
+| `retouch.ts`, `inpaint.ts`, `inpaintWorker.ts`, `cutout.ts` | Heal, liquify and disperse math; a multi-scale PatchMatch fill, run in a worker of its own per call; and the cutout tool's mask math. |
+| `actions.ts` | Every menu action with its shortcut and enabled test, and the menus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
+| `io.ts` | Open, open as layer, open a URL, save, quick PNG export, print, picking a `.cube` LUT, the launch file, and the unsaved-changes prompt. |
+| `project.ts`, `ora.ts`, `zip.ts`, `pdf.ts` | Save formats: the OpenRaster project, its `stack.xml`, a zip writer (stored entries) and reader (stored and deflated), and a one-image PDF. |
+| `ai.ts`, `aiFeatures.ts`, `aiGeometry.ts` | The webview side of the AI commands (model status and download, `subjectMask`, `upscaleCanvas`, `generativeEdit`, provider settings in `localStorage`), the features built on them, and their sizing math. |
+| `ops/types.ts` | `Op` (id, label, params, `run(img, params)`) and its parameter kinds: range, select, color, curves and LUT. |
+| `ops/adjustments.ts`, `ops/filters.ts` | 21 adjustments, and 37 filters in 8 menu groups. Lens blur is defined beside them and run only by the Focus / Bokeh tool. |
+| `ops/registry.ts`, `ops/runner.ts`, `ops/worker.ts` | `opsById`; `OpRunner`, which owns the op worker and matches replies by sequence number, and `PreviewSession`; and the worker, which holds the source image and selection mask and runs an op on a copy. |
+| `ops/img.ts`, `ops/curves.ts` | Pixel helpers (histogram, blur, color conversion, blending through a mask), curves, `.cube` parsing and 3D LUT lookup. |
+| `tools/tool.ts`, `tools/*.ts` | The `Tool` interface (pointer handlers, overlay, options, activate, deactivate, keys) and the tools: move, marquee, lasso, wand, crop, cutout, the retouch tools, focus, disperse, pen, brush, eraser, bucket, gradient, frame, shape, text, picker, zoom, hand and free transform, with shared dab and stroke code. |
+| `ui/menubar.ts`, `ui/toolbar.ts`, `ui/dock.ts`, `ui/panels.ts` | The menu bar, toolbar and options bar, panel docking (floating panels, quicklink bar, preview mode, theme), and the layers, history and navigator panels and status bar. |
+| `ui/opDialog.ts`, `ui/paramControls.ts`, `ui/curveEditor.ts` | The dialog for an op, with controls built from its params, a histogram and the curve editor. |
+| `ui/aiDialogs.ts`, `ui/preferences.ts` | The AI dialogs, and Preferences: the provider's base URL, model and key, and downloading and removing models. |
+| Other `ui/*.ts` | New document and URL dialogs, save options and the unsaved prompt, size dialogs, a generic form dialog, shortcuts, license, vector controls, and shared controls and icons. |
+
+### Around them
+
+| Path | What it is |
+|---|---|
+| `tools/check-contract.mjs` | Checks that every invoked command is registered, every registered command is a `#[tauri::command]`, invoke argument keys match the parameters, and emitted events match listened ones. |
+| `tools/check-permissions.mjs` | Checks that every Tauri plugin and window API the page imports runs only commands the capabilities allow. It reads `src-tauri/gen/schemas`, so it runs after a build. |
+| `tools/notices.mjs`, `tools/notices-extra.mjs`, `tools/check-notices.mjs`, `src-tauri/about.toml` | `THIRD_PARTY_NOTICES.txt`: generated with cargo-about from `Cargo.lock` and from the shipped packages in `package-lock.json`, plus the WebView2 loader, the Rust standard library, and ONNX Runtime with protobuf's utf8_range, DirectX-Headers and DirectML. The check fails when either lockfile holds a library it neither credits nor lists as not built. |
+| `.github/workflows/ci.yml` | On every pull request: the page build, `cargo fmt --check`, `cargo test` and the three checks on Linux, `cargo test` on Windows, and the typecheck and `npm test` in a job of their own. |
+| `.github/workflows/release.yml` | On `v*` tags: checks the tag against `package.json`, builds the Windows exe and packages it as an MSIX (kept as a run artifact), and creates the GitHub Release with the Flatpak bundle from the successful `flatpak.yml` pull request run that built the same tree. It then starts `publish.yml` in the repository named by `PACKAGES_REPO`. |
+| `.github/workflows/flatpak.yml` | On pull requests that touch the packaging or the dependencies: checks that the metainfo has an entry for the version, generates the offline sources, and lints and builds the bundle in Flathub's CI image. |
+| `tools/package-msix.ps1`, `Package.appxmanifest`, `Assets/` | Microsoft Store packaging: an unsigned MSIX from the release build. `tauri.windows.conf.json` turns off Tauri's own bundling on Windows. |
+| `flatpak/`, `tools/flatpak-cargo-sources.sh`, `tools/flatpak-node-sources.sh` | The Flatpak: its manifest (GNOME runtime; Wayland with X11 fallback, the GPU and the network), desktop file, metainfo and lint exceptions, and the scripts that list every crate and npm package as a source for the offline build. ONNX Runtime comes from an archive pinned by hash. The app identifier is `com.apixeditor`, and the Flatpak ID `com.apixeditor.apix`. |
+| `website/` | The website (home, privacy and feedback pages), deployed to GitHub Pages by `pages.yml`, which adds `THIRD_PARTY_NOTICES.txt`. |
+
+## From an action to history
+
+**A filter or adjustment.** Each op in the Adjustment and Filter menus calls `runOp` in `ui/opDialog.ts`:
+
+1. `editor.pixelLayer` refuses a text, shape or frame layer. The selection, if any, is cropped to the layer's
+   space; a selection that misses the layer stops here.
+2. The layer's pixels are kept as `before`, and a copy goes to the worker with the mask (`OpRunner.load`, which
+   transfers the buffers).
+3. An op without params runs once and is committed. Otherwise a dialog opens with controls built from the op's
+   params. Each change calls `PreviewSession.update`, which keeps one run in flight and then runs the latest params.
+4. The worker runs the op on a copy of its source and blends the result back through the mask, so only selected
+   pixels change. It transfers the result back, tagged with the request's sequence number.
+5. While the dialog is open, `editor.preview` draws the result in place of the layer. Nothing in the document has
+   changed yet; Cancel only clears the preview.
+6. Apply waits for `settled()`, which returns a result only for the latest params, then calls
+   `editor.exec(pixelEdit(...))` with the layer's before and after pixels.
+
+`History.exec` applies the command and records it: it drops the redo tail and the oldest entry past 100. Its
+`onChange` refits the view if the document size changed, notifies listeners, and requests a render on the next
+animation frame. Tools that paint live, such as the brush, draw into a scratch canvas shown through
+`editor.preview`, apply the stroke on pointer up, and `record` a pixel edit that is already applied.
+
+**Projects and exports.** Save asks for a format (JPEG, PNG, WebP, PDF or OpenRaster), then a path through the
+dialog plugin, and writes the bytes with the fs plugin.
+
+- **OpenRaster** (`saveProject`) is a zip of stored entries: `mimetype` first, then `stack.xml`, each layer as
+  `data/layerN.png`, its mask as `-mask.png` and its vector content as `.json` (a frame's image as `-frame.png`),
+  then `mergedimage.png` and a thumbnail at most 256 pixels on a side. `stack.xml` lists the top layer first; a
+  masked layer is an isolated stack whose top layer is the mask with `svg:dst-in`. Vector content and the canvas
+  background are `apix:` attributes.
+- **Opening** a `.ora` reads stored and deflated entries, and walks nested stacks from other applications into
+  plain layers, multiplying their opacity and visibility down. Other images open as one `Background` layer, or are
+  added as a centered layer.
+- **Image formats** flatten the visible layers. JPEG and PDF, and PNG or WebP without transparency, are flattened
+  onto white; JPEG, PNG and WebP can be resized. The PDF is one page holding the image, deflated with
+  `CompressionStream`. Quick export writes the flattened image or the active layer as PNG.
+
+## Events
+
+These go from the core to the webview. `tools/check-contract.mjs` checks that every emitted event is listened to.
+
+| Event | Emitted by | Payload |
+|---|---|---|
+| `model-progress` | `models::model_download` | `{ id, received, total }`, about every MiB and at the end. |
+| `upscale-progress` | `infer::upscale` | `{ done, total }` tiles. |
+
+`ai.ts` listens to each only for the length of its call. The page also uses the window's close request to ask
+about unsaved changes.
+
+## On-device and generative AI
+
+**Models.** `models.rs` lists four ONNX models by fixed URL, size and SHA-256. A download streams to
+`<id>.onnx.part` while hashing, deletes the partial file on any error or hash mismatch, and renames it into place
+only when the hash matches. A feature that needs a missing model asks first, naming the models and their total size.
+
+**Inference.** `infer.rs` builds one ONNX Runtime environment, with DirectML on Windows and CoreML on macOS; no
+execution provider is added on Linux. Sessions are cached per model, and `model_remove` drops a model's session
+before deleting its file. Inputs are converted to float16 when the model asks for it.
+
+| Command | Webview side | What the core does |
+|---|---|---|
+| `segment` | `subjectMask` scales the layer to 1024 × 1024 and scales the mask back to the layer. | Uses `mask-hq` when it is downloaded, otherwise `mask-standard`; normalizes with ImageNet mean and std; returns a sigmoid mask as 0–255 bytes. |
+| `upscale` | `upscaleCanvas` sends RGBA with `x-width`, `x-height` and `x-factor` headers and takes alpha from a smooth upscale of the source. | Runs 512-pixel tiles for 2x and 256-pixel tiles for 4x, each with a 16-pixel reflected overlap, and emits `upscale-progress` per tile. |
+
+Select subject, AI Auto Mask and AI extract layers use `segment`; extract layers fills the hole left by the subject
+with the PatchMatch fill. AI super scale uses `upscale` for 2x and 4x, chains 4x then 2x for 8x, and scales a 4x
+result down for 3x; the result is limited to 25 megapixels.
+
+**Generative provider.** AI Generative fill and AI generative expand call `ai_edit`. The base URL and model live in
+`localStorage`; the key lives in the core. The body is the image PNG followed by the mask PNG, split by the
+`x-image-length` header; the base URL, model and prompt travel as percent-encoded headers. The core reads the key
+and posts `image[]`, `mask`, `prompt`, `model`, `size` and `n=1` with a bearer token, and returns the image from
+`b64_json` or by fetching `url`. Sizes are 1024 × 1024, 1536 × 1024 or 1024 × 1536, whichever is nearest the
+region's aspect. The mask is transparent where the provider may paint: the selection grown by 8 pixels for fill,
+and everything but the old canvas inset by 8 pixels for expand.
+
+| Platform | Where `ai_key_set` keeps the key |
+|---|---|
+| Windows, macOS | Credential Manager or the Keychain through `keyring`, service `com.apixeditor`, user `ai-provider`. |
+| Linux | oo7's file keyring, unlocked with the secret the Secret portal returns. |
+| Either, when that fails | Process memory until Apix quits; `ai_key_state` reports `session`. |
+
+## Invariants
+
+| Name | Rule | Enforced in |
+|---|---|---|
+| **KEY-STAYS-IN-CORE** | No command returns the API key. The webview sets and clears it and sees only `saved`, `session` or `none`; `ai_edit` reads it in Rust. | `provider.rs` |
+| **MODELS-PINNED** | Only the four listed models can be fetched, from commit-pinned URLs. A file enters the model folder only after its SHA-256 matches, and its path comes from the model table, never from the webview. | `models::MODELS`, `models::fetch`, `models::path` |
+| **NETWORK-IN-CORE** | The frontend source makes no `fetch` or `XMLHttpRequest` call. Network access is the model download, the provider request and `fetch_url`, which accepts only http and https. | `net.rs`, `models.rs`, `provider.rs` |
+| **EDITS-ARE-COMMANDS** | A committed filter, adjustment, stroke or AI result enters the document as a `Command` in `History`, so it can be undone. | `History.exec`, `History.record` |
+| **LATEST-PARAMS-APPLY** | Apply commits a preview only if it was computed from the latest parameters. | `PreviewSession.settled`, `runOp` |
+| **SELECTION-BOUNDS-OPS** | An op changes pixels only inside the selection, weighted by the selection mask. | `ops/worker.ts`, `blendThroughMask` |
+| **PIXELS-ON-IMAGE-LAYERS** | Ops and pixel AI features refuse text, shape and frame layers until they are rasterized. | `Editor.pixelLayer` |
+| **ONLY-ORA-SAVES** | Only an OpenRaster save marks the document saved; other formats leave it dirty. Save in the unsaved-changes prompt always writes an OpenRaster project. | `io.ts` `saveDocument`, `confirmDiscard` |
+| **STALE-FILLS-DROPPED** | A heal-object fill, which runs in a worker, is discarded if the layer's canvas was replaced or the history position changed while it ran. | `tools/retouchTools.ts` `healObject` |
+
+## Testing
+
+- **`npm test`** runs vitest over `tests/`: history, view, geometry, document frames, selection, transforms,
+  vector layout, cutout, retouch, inpaint, AI sizing, zip, OpenRaster and PDF. `tests/ops/ops.test.ts` asserts 21
+  adjustments and 37 filters with unique ids, runs every op with default params, and checks known values.
+  `npm run typecheck` checks `src/` and `tests/`.
+- **`cargo test`** covers the provider request against a local fake server (multipart fields, bearer key, error
+  message), percent decoding, `fetch_url` (body, failed status, refused schemes), and the upscale tiling and
+  reflection.
+- **`real_models_run`** in `infer.rs` is `#[ignore]`: it downloads `mask-standard`, `upscale-x2` and `upscale-x4`
+  into `com.apixeditor/models` under the folder `APPDATA` names, when missing, then checks a segmentation and both
+  upscalers on synthetic images. Run it with `cargo test -- --ignored real_models_run`.
+- **`tools/check-contract.mjs`** and **`tools/check-permissions.mjs`** check that both sides stay wired and that
+  the page uses only what the capabilities allow; **`tools/check-notices.mjs`** checks the notices.

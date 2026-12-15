@@ -88,6 +88,9 @@ version lives in `package.json`, and each release needs a matching `<release>` e
 | `src-tauri/` | The [Tauri](https://tauri.app) app, in Rust: on-device AI, model downloads, the provider connection and opening images from a URL |
 | `website/` | The site at [apixeditor.com](https://apixeditor.com/) |
 
+[ARCHITECTURE.md](ARCHITECTURE.md) maps every module, follows a user action through the code, and names the rules
+the code keeps.
+
 ## License
 
 Apix is free software, licensed under the GNU General Public License, version 3 or (at your option) any later version.
