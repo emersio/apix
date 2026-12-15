@@ -315,10 +315,10 @@ mod tests {
         let t = std::time::Instant::now();
         let mask = segment_rgba(&mut seg, &rgba).unwrap();
         println!("segment {:?}", t.elapsed());
-        let centre = mask[512 * n + 512] as u32;
+        let center = mask[512 * n + 512] as u32;
         let corner = mask[40 * n + 40] as u32;
-        println!("mask centre {centre} corner {corner}");
-        assert!(centre > 200 && corner < 50);
+        println!("mask center {center} corner {corner}");
+        assert!(center > 200 && corner < 50);
 
         let (w, h) = (300usize, 200usize);
         let mut img = vec![255u8; w * h * 4];

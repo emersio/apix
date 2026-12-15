@@ -1,6 +1,6 @@
 Apix third-party notices
 
-Apix is licensed under the GNU General Public License, version 3 or later. It includes the software below, under the licences given with each.
+Apix is licensed under the GNU General Public License, version 3 or later. It includes the software below, under the licenses given with each.
 
 ================================================================================
 Native libraries

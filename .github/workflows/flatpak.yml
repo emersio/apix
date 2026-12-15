@@ -72,7 +72,7 @@ jobs:
           build-dir: builddir
           cache-key: flatpak-builder-${{ hashFiles('flatpak/com.apixeditor.apix.yml', 'src-tauri/Cargo.lock', 'package-lock.json') }}
 
-      - name: Show the catalogue report
+      - name: Show the catalog report
         continue-on-error: true
         run: |
           appstreamcli --version

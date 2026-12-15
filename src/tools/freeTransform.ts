@@ -130,7 +130,7 @@ export function transformTool(editor: Editor, mode: Mode, onDone: () => void): T
   function apply(leave = true) {
     if (!layer || !src) return finish(leave);
     if (layer.canvas !== src) {
-      editor.notify("The layer changed during the transform; it was cancelled.");
+      editor.notify("The layer changed during the transform; it was canceled.");
       return finish(leave);
     }
     const q = corners();

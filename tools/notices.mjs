@@ -95,25 +95,25 @@ async function repositoryFile(crate, path) {
   return null;
 }
 
-function localLicence(dir, id) {
+function localLicense(dir, id) {
   const kind = id.split('-')[0].toLowerCase();
   const named = pattern => readdirSync(dir).filter(file => pattern.test(file) && !/\.(spdx|[cm]?js|ts|json)$/i.test(file));
-  const licences = named(/^(licen[cs]e|copying)/i), files = licences.length ? licences : named(/^(authors|copyright)/i);
+  const licenses = named(/^(licen[cs]e|copying)/i), files = licenses.length ? licenses : named(/^(authors|copyright)/i);
   const file = files.length === 1 ? files[0] : files.find(name => name.toLowerCase().includes(kind));
   if (file) return clean(readFileSync(join(dir, file), 'utf8'));
   if (files.length) throw Error(`No ${id} text among ${files.join(', ')} in ${dir}.`);
   return null;
 }
 
-async function crateLicence(crate, { id, text }) {
-  let found = localLicence(dirname(crate.manifest_path), id);
+async function crateLicense(crate, { id, text }) {
+  let found = localLicense(dirname(crate.manifest_path), id);
   for (const path of [`LICENSE-${id.split('-')[0]}`, `LICENSE_${id.split('-')[0]}`, 'LICENSE', 'LICENSE.md', `LICENSES/${id}.txt`])
     found ??= await repositoryFile(crate, path);
-  if (!found) throw Error(`${label(crate)} has no licence file.`);
+  if (!found) throw Error(`${label(crate)} has no license file.`);
   const choices = / AND /.test(crate.license) ? [] : crate.license.split(' OR ');
   const chosen = [id, ...choices].find(choice => says(choice, found));
   if (chosen) return { name: terms[chosen].name, text: found };
-  if (id !== 'MIT' || !/\bMIT\b/.test(found)) throw Error(`${label(crate)}'s licence file isn't ${id}.`);
+  if (id !== 'MIT' || !/\bMIT\b/.test(found)) throw Error(`${label(crate)}'s license file isn't ${id}.`);
   return { name: terms.MIT.name, text: `${found}\n\n${clean(text).replace(blank, '').replace(/\n{3,}/g, '\n\n')}` };
 }
 
@@ -126,10 +126,10 @@ const crateNamed = name => {
   return crates.get(name);
 };
 
-function standardLicence(crate, id) {
-  const licence = about.licenses.find(item => item.id === id && !item.source_path);
-  if (!licence || !crate.license.split(' OR ').includes(id)) throw Error(`${label(crate)} can't be credited under the standard ${id} text.`);
-  return { name: licence.name, text: clean(licence.text) };
+function standardLicense(crate, id) {
+  const license = about.licenses.find(item => item.id === id && !item.source_path);
+  if (!license || !crate.license.split(' OR ').includes(id)) throw Error(`${label(crate)} can't be credited under the standard ${id} text.`);
+  return { name: license.name, text: clean(license.text) };
 }
 
 function grouped(entries) {
@@ -139,15 +139,15 @@ function grouped(entries) {
 }
 
 const rust = [];
-for (const licence of about.licenses)
-  for (const { crate } of licence.used_by) {
-    const { name, text } = licence.source_path ? { name: licence.name, text: clean(licence.text) }
-      : unfiled[label(crate)] ? standardLicence(crate, unfiled[label(crate)]) : await crateLicence(crate, licence);
-    if (blank.test(text)) throw Error(`${label(crate)}'s licence is a template: ${blank.exec(text)[0].trim()}`);
+for (const license of about.licenses)
+  for (const { crate } of license.used_by) {
+    const { name, text } = license.source_path ? { name: license.name, text: clean(license.text) }
+      : unfiled[label(crate)] ? standardLicense(crate, unfiled[label(crate)]) : await crateLicense(crate, license);
+    if (blank.test(text)) throw Error(`${label(crate)}'s license is a template: ${blank.exec(text)[0].trim()}`);
     rust.push([`${crate.name} — ${name}`, text]);
   }
 if (crates.has('libgit2-sys'))
-  rust.push(['libgit2, built into the app by libgit2-sys — libgit2 licence',
+  rust.push(['libgit2, built into the app by libgit2-sys — libgit2 license',
     clean(readFileSync(join(dirname(crateNamed('libgit2-sys').manifest_path), 'libgit2', 'COPYING'), 'utf8'))]);
 
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
@@ -156,20 +156,20 @@ for (const [dir, entry] of Object.entries(lock.packages)) {
   const name = dir.split('node_modules/').pop();
   if (!dir || entry.dev || name.startsWith('@types/')) continue;
   const ids = (entry.license ?? JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).license ?? '').replace(/[()]/g, '').split(' OR ');
-  let text = localLicence(dir, ids[0]);
-  if (!text && name.startsWith('@tauri-apps/plugin-')) text = localLicence(dirname(crateNamed(name.replace('@tauri-apps/', 'tauri-')).manifest_path), ids[0]);
-  if (!text) throw Error(`${name} has no licence file.`);
+  let text = localLicense(dir, ids[0]);
+  if (!text && name.startsWith('@tauri-apps/plugin-')) text = localLicense(dirname(crateNamed(name.replace('@tauri-apps/', 'tauri-')).manifest_path), ids[0]);
+  if (!text) throw Error(`${name} has no license file.`);
   const id = ids.find(choice => says(choice, text)) ?? ids.join(' OR ');
   npm.push([`${name} — ${terms[id]?.name ?? id}`, text]);
 }
 
 const loader = crateNamed('webview2-com-sys');
 const webview2 = found(await repositoryFile(loader, 'crates/update-bindings/src/main.rs') ?? '', /WEBVIEW2_VERSION: &str = "([\d.]+)"/, 'the WebView2 version');
-const [webview2Licence, webview2Notices] = await nugetTexts('Microsoft.Web.WebView2', webview2, ['LICENSE.txt', 'NOTICE.txt']);
+const [webview2License, webview2Notices] = await nugetTexts('Microsoft.Web.WebView2', webview2, ['LICENSE.txt', 'NOTICE.txt']);
 const extra = existsSync('tools/notices-extra.mjs') ? await import(pathToFileURL('tools/notices-extra.mjs').href) : {};
 const native = [
   ...(await extra.native?.({ crateNamed, download, found, github, nugetTexts, repositoryFile }) ?? []),
-  ['WebView2 loader — BSD 3-Clause License\nWindows only', webview2Licence],
+  ['WebView2 loader — BSD 3-Clause License\nWindows only', webview2License],
   ['WebView2 loader — third-party notices\nWindows only', webview2Notices],
   ['Rust standard library — MIT License', await download(github('rust-lang/rust/stable/LICENSE-MIT'))],
 ];
@@ -180,8 +180,8 @@ const unbuilt = [...new Set(readFileSync('src-tauri/Cargo.lock', 'utf8').split('
   .filter(name => !credited.has(name)))].sort();
 
 const product = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).productName;
-const licence = own[JSON.parse(readFileSync('package.json', 'utf8')).license];
-if (!licence) throw Error(`package.json's license isn't one of: ${Object.keys(own).join(', ')}.`);
+const license = own[JSON.parse(readFileSync('package.json', 'utf8')).license];
+if (!license) throw Error(`package.json's license isn't one of: ${Object.keys(own).join(', ')}.`);
 const rule = '='.repeat(80);
 const section = (title, note, entries) => [rule, title, rule, ...(note ? ['', note] : []),
   ...entries.flatMap(([heading, text]) => ['', '-'.repeat(80), '', heading, '', text])].join('\n');
@@ -189,7 +189,7 @@ const preface = existsSync('tools/notices-preface.txt') ? clean(readFileSync('to
 
 writeFileSync('THIRD_PARTY_NOTICES.txt', [
   `${product} third-party notices`,
-  `${product} is licensed under ${licence}. It includes the software below, under the licences given with each.`,
+  `${product} is licensed under ${license}. It includes the software below, under the licenses given with each.`,
   ...(preface ? [[rule, 'Adapted source and material', rule, '', preface].join('\n')] : []),
   section('Native libraries', '', native),
   ...(npm.length ? [section('JavaScript packages', '', grouped(npm))] : []),
