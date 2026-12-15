@@ -3,7 +3,7 @@
 # Prereqs: a release build in src-tauri/target/release.
 # Windows SDK provides makeappx.exe.
 #
-#   pwsh tools\package-msix.ps1                 # version from Package.appxmanifest
+#   pwsh tools\package-msix.ps1                 # version from package.json
 #   pwsh tools\package-msix.ps1 -Version 1.2.3  # override (CI passes package.json's version)
 #
 # -Version takes X.Y.Z and sets the package version to X.Y.Z.0 (the Store
@@ -19,7 +19,7 @@ $arch = 'x64'
 if ($Version) {
   $ver = "$Version.0"
 } else {
-  $ver = ([xml](Get-Content $manifest -Raw)).Package.Identity.Version
+  $ver = "$((Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version).0"
 }
 if ($ver -like '0.*') { throw "Package version $ver has major 0, which the Store rejects. Use >= 1.0.0." }
 
