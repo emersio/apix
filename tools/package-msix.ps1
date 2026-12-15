@@ -27,15 +27,16 @@ $makeappx = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\b
   Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 if (-not $makeappx) { throw 'makeappx.exe not found. Install the Windows SDK.' }
 
-$files = @('apix.exe', 'DirectML.dll') | ForEach-Object { Join-Path $rel $_ }
-foreach ($f in $files) {
-  if (-not (Test-Path $f)) { throw "Missing build artifact: $f (run the release build first)." }
-}
+$exe = Join-Path $rel 'apix.exe'
+if (-not (Test-Path $exe)) { throw "Missing build artifact: $exe (run the release build first)." }
+$directml = Join-Path $rel 'DirectML.dll'
+if (-not (Test-Path $directml)) { throw "Missing build artifact: $directml (run the release build first)." }
 
 $payload = Join-Path $env:TEMP 'apix-msix-payload'
 if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Force $payload | Out-Null
-Copy-Item $files $payload
+Copy-Item $exe $payload
+Copy-Item $directml $payload
 Copy-Item (Join-Path $root 'Assets') (Join-Path $payload 'Assets') -Recurse
 
 # The (?m)^\s*Version=" anchor matches only the Identity line, not the
