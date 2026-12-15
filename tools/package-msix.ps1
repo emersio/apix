@@ -47,7 +47,7 @@ $mxText = $mxText -replace '(?m)^(\s*)Version="[\d.]+"', ('${1}Version="' + $ver
 
 # Index the payload's resources. Without resources.pri Windows can't pick the
 # icon for each size (such as the 24 px unplated taskbar icon) and shows the
-# plain tile on an accent-coloured plate instead. makepri sits beside makeappx.
+# plain tile on an accent-colored plate instead. makepri sits beside makeappx.
 $makepri = Join-Path (Split-Path $makeappx -Parent) 'makepri.exe'
 $priConfig = Join-Path $env:TEMP 'apix-priconfig.xml'
 & $makepri createconfig /cf $priConfig /dq en-US /o | Out-Null

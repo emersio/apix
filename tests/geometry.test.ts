@@ -17,7 +17,7 @@ describe("geometry", () => {
     expect(b).toEqual({ x: 8, y: 3, w: 14, h: 9 });
   });
 
-  it("fits the largest centred rect of an aspect", () => {
+  it("fits the largest centered rect of an aspect", () => {
     expect(fitAspect(1920, 1080, 1)).toEqual({ x: 420, y: 0, w: 1080, h: 1080 });
     expect(fitAspect(1920, 1080, 851 / 315)).toEqual({ x: 0, y: 185, w: 1920, h: 711 });
     expect(fitAspect(1920, 1080, 16 / 9)).toEqual({ x: 0, y: 0, w: 1920, h: 1080 });

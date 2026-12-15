@@ -22,7 +22,7 @@ describe("edit sizes", () => {
 });
 
 describe("generative expand", () => {
-  it("centres the old canvas and sends the new one at an edit aspect", () => {
+  it("centers the old canvas and sends the new one at an edit aspect", () => {
     const p = expandPlan(1200, 800, 1800, 800);
     expect(p.offset).toEqual({ x: 300, y: 0 });
     expect(p.size).toEqual({ w: 1536, h: 1024 });
