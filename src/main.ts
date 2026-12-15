@@ -104,6 +104,7 @@ const menus = buildMenus(actions, adjustActions, filterActions, [
   { label: "Keyboard shortcuts…", run: () => shortcutsDialog(menus, editor.tools), enabled: () => true },
   { label: "Report a problem…", run: () => void invoke("report_problem").catch(reportError), enabled: () => true },
   { label: "License…", run: () => licenseDialog(reportError), enabled: () => true },
+  { label: "Terms of service…", run: () => void invoke("open_terms").catch(reportError), enabled: () => true },
 ]);
 mountMenubar($("menubar"), menus);
 mountToolbar($("toolbar"), editor);

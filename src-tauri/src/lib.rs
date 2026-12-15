@@ -35,6 +35,13 @@ fn report_problem(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_terms(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url("https://apixeditor.com/terms.html", None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn open_notices(app: tauri::AppHandle) -> Result<(), String> {
     app.opener()
         .open_url(
@@ -72,6 +79,7 @@ pub fn run() {
             launch_bytes,
             report_problem,
             open_notices,
+            open_terms,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
