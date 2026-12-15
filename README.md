@@ -45,7 +45,7 @@ and key in Edit → Preferences.
 You need Node.js 22.12 or later, stable Rust, and:
 
 - **Windows:** the Visual Studio Build Tools with the "Desktop development with C++" workload.
-- **Linux:** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev xdg-utils`
+- **Linux:** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libssl-dev xdg-utils`
 
 ```
 npm ci
