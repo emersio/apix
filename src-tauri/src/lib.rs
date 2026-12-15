@@ -28,9 +28,16 @@ fn launch_bytes() -> Result<Response, String> {
 }
 
 #[tauri::command]
-fn report_problem(app: tauri::AppHandle) -> Result<(), String> {
+fn open_feedback(app: tauri::AppHandle) -> Result<(), String> {
     app.opener()
         .open_url("https://apixeditor.com/feedback/", None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_privacy(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url("https://apixeditor.com/privacy.html", None::<&str>)
         .map_err(|e| e.to_string())
 }
 
@@ -77,8 +84,9 @@ pub fn run() {
             net::fetch_url,
             launch_path,
             launch_bytes,
-            report_problem,
+            open_feedback,
             open_notices,
+            open_privacy,
             open_terms,
         ])
         .run(tauri::generate_context!())
