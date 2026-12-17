@@ -6,7 +6,7 @@ import { clear, copy, cut, fill, flipLayer, hasFreshClip, pasteInternal, rotateL
 import { canvasSize, changeBackground, cropToSelection, flipImage, resizeImage, rotateImage, trim } from "./image";
 import { canMergeDown, duplicate, flattenImage, mergeDown, mergeVisible } from "./layers";
 import { addMask, applyMask, extractMask, invertLayerMask, maskToSelection, removeMask, selectionToMask } from "./masks";
-import { closeDocument, importBlob, openImage, openUrl, printImage, quickExportImage, quickExportLayer, saveDocument } from "./io";
+import { closeTabs, importBlob, openImage, openUrl, printImage, quickExportImage, quickExportLayer, saveDocument } from "./io";
 import { color, range, select, type Op } from "./ops/types";
 import { cropMask, decode, encode, invertMask } from "./selection";
 import { changeVector, stateOf } from "./vector";
@@ -63,7 +63,10 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     print: { label: "Print…", keys: "Ctrl+P", run: () => guard(printImage(editor)), enabled: hasDoc },
     exportImage: { label: "Quick export image as PNG…", run: () => guard(quickExportImage(editor)), enabled: hasDoc },
     exportLayer: { label: "Quick export layer as PNG…", run: () => guard(quickExportLayer(editor)), enabled: hasLayer },
-    close: { label: "Close", keys: "Ctrl+Q", run: () => guard(closeDocument(editor)), enabled: hasDoc },
+    close: { label: "Close", keys: "Ctrl+Q", run: () => guard(closeTabs(editor, editor.active ? [editor.active] : [])), enabled: hasDoc },
+    closeAll: { label: "Close all", run: () => guard(closeTabs(editor, [...editor.tabs])), enabled: hasDoc },
+    nextTab: { label: "Next tab", keys: "Ctrl+Tab", run: () => editor.cycleTab(1), enabled: () => editor.tabs.length > 1 },
+    previousTab: { label: "Previous tab", keys: "Ctrl+Shift+Tab", run: () => editor.cycleTab(-1), enabled: () => editor.tabs.length > 1 },
     undo: { label: "Undo", keys: "Ctrl+Z", run: () => editor.history.undo(), enabled: () => hasDoc() && editor.history.canUndo },
     redo: { label: "Redo", keys: "Ctrl+Shift+Z", run: () => editor.history.redo(), enabled: () => hasDoc() && editor.history.canRedo },
     newLayer: {
@@ -117,12 +120,13 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       enabled: hasDoc,
       run: () => {
         if (hasFreshClip()) return pasteInternal(editor);
+        const into = editor.active;
         navigator.clipboard
           .read()
           .then(async (items) => {
             for (const item of items) {
               const type = item.types.find((t) => t.startsWith("image/"));
-              if (type) return importBlob(editor, await item.getType(type), "Pasted image", true);
+              if (type) return importBlob(editor, await item.getType(type), "Pasted image", into);
             }
             editor.notify("The clipboard has no image.");
           })
@@ -258,7 +262,10 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     generativeFill: {
       label: "AI Generative fill…",
       enabled: () => hasSelection() && hasLayer(),
-      run: () => guard(providerOrSetup("AI Generative fill").then((ok) => ok && generativeFillDialog(editor))),
+      run: () => {
+        const tab = editor.active;
+        guard(providerOrSetup("AI Generative fill").then((ok) => ok && editor.active === tab && generativeFillDialog(editor)));
+      },
     },
     smartResize: {
       label: "Smart resize…",
@@ -283,15 +290,17 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     generativeExpand: {
       label: "AI generative expand…",
       enabled: hasDoc,
-      run: () =>
+      run: () => {
+        const tab = editor.active;
         guard(
           providerOrSetup("AI generative expand").then(async (ok) => {
             const doc = editor.doc;
-            if (!ok || !doc) return;
+            if (!ok || !doc || editor.active !== tab) return;
             const v = await expandDialog(doc.width, doc.height);
             if (v) await generativeExpand(editor, v.width, v.height, v.prompt);
           }),
-        ),
+        );
+      },
     },
     aiMask: { label: "AI Auto Mask", enabled: hasLayer, run: () => autoMask(editor) },
     extractLayers: { label: "AI extract layers", enabled: hasLayer, run: () => extractLayers(editor) },
@@ -342,7 +351,7 @@ export function opActions(editor: Editor, ops: Op[], open: (op: Op) => void): Ac
 
 export function buildMenus(a: Actions, adjust: Action[], filterGroups: Action[][], help: Action[]): Menu[] {
   return [
-    { label: "File", items: [a.newDoc, a.open, a.openUrl, a.openLayer, "-", a.save, a.exportImage, a.exportLayer, "-", a.print, "-", a.close] },
+    { label: "File", items: [a.newDoc, a.open, a.openUrl, a.openLayer, "-", a.save, a.exportImage, a.exportLayer, "-", a.print, "-", a.close, a.closeAll] },
     {
       label: "Edit",
       items: [
@@ -378,6 +387,7 @@ export function buildMenus(a: Actions, adjust: Action[], filterGroups: Action[][
         a.floatingPanels, a.restorePanels, a.quicklinks, "-",
         a.navigatorPanel, a.layersPanel, a.historyPanel, "-",
         a.zoomIn, a.zoomOut, a.fit, a.fillScreen, a.actual, a.zoom200, a.zoom300, "-",
+        a.nextTab, a.previousTab, "-",
         a.preview, a.fullScreen, a.theme,
       ],
     },

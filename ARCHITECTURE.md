@@ -53,25 +53,27 @@ flowchart LR
 
 | File | What it owns |
 |---|---|
-| `main.ts` | The entry point. It creates the `Editor`, the `OpRunner` and the 26 tools of the toolbar (free transform and free distort are two more, started from the Edit menu), mounts the UI, routes pointer, wheel, key, paste and drop events, and asks before closing with unsaved changes. |
-| `editor.ts` | `Editor`: the open `Doc`, its `History`, the view, the active tool, the colors, the live `preview`, and change and render listeners. `dirty` compares the history's current command with the one last saved. |
+| `main.ts` | The entry point. It creates the `Editor`, the `OpRunner` and the 26 tools of the toolbar (free transform and free distort are two more, started from the Edit menu), mounts the UI, routes pointer, wheel, key, paste and drop events, marks a stroke or pan in progress so tabs cannot switch during it, and asks about every unsaved tab before the window closes. |
+| `editor.ts` | `Editor`: the open tabs and the active one, the active tab's `Doc`, `History` and view as live fields, the active tool, the colors, the live `preview`, and change, render and tab listeners. A `Tab` keeps its own document, history, view, saved position and mask target; switching copies the live fields out to the old tab and in from the new one. `isDirty` compares a tab's current command with the one last saved; a duplicate never matches. `deliver` runs a late result on the history of the tab it started in. |
 | `doc.ts` | The data model. A `Layer` has a canvas, an optional mask canvas, an offset, opacity, visibility, one of 16 blend modes and optional vector content. Also frames (size plus layer offsets) and canvas helpers. |
-| `history.ts`, `commands.ts` | `History`, a linear stack of `Command`s (`label`, `undo`, `redo`) capped at 100 entries, and the command builders: pixel edits (before and after `ImageData` for a rect), layer add, delete, reorder, move and properties, frame, selection and canvas changes, and `compound`. A selection is kept run-length encoded in its command. |
+| `history.ts`, `commands.ts` | `History`, a linear stack of `Command`s (`label`, `undo`, `redo`) capped at 100 entries, which remembers the last entry it dropped so an edited document never reads as unchanged, and the command builders: pixel edits (before and after `ImageData` for a rect), layer add, delete, reorder, move and properties, frame, selection and canvas changes, and `compound`. A selection is kept run-length encoded in its command. |
 | `compose.ts`, `render.ts` | Drawing one layer with its opacity, blend mode, mask and an optional preview; flattening; and the viewport renderer, which redraws on the next animation frame and adds the selection outline and the tool's overlay. |
 | `layers.ts`, `image.ts`, `masks.ts`, `edit.ts` | Duplicate, merge and flatten; document rotate, flip, resize, canvas size, crop, trim and background; layer masks; and the in-app clipboard, fill, stroke and layer rotation. |
 | `selection.ts`, `transform.ts`, `geometry.ts`, `view.ts` | Selection masks (combine modes, magic wand, marching-ant edges, run-length encoding), mask geometry, the distance transform and homographies, rects, and view math. |
 | `vector.ts` | Text, shape and frame layers: their content, layout and `renderVector`. |
 | `retouch.ts`, `inpaint.ts`, `inpaintWorker.ts`, `cutout.ts` | Heal, liquify and disperse math; a multi-scale PatchMatch fill, run in a worker of its own per call; and the cutout tool's mask math. |
 | `actions.ts` | Every menu action with its shortcut and enabled test, and the menus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
-| `io.ts` | Open, open as layer, open a URL, save, quick PNG export, print, picking a `.cube` LUT, the launch file, and the unsaved-changes prompt. |
+| `io.ts` | Open (one tab per file), open as layer, open a URL, save behind a progress dialog, quick PNG export, print, picking a `.cube` LUT, the launch file, and closing tabs after asking about each unsaved one. |
+| `clone.ts` | Copies of a layer and of a whole document, sharing no canvas with the original, for Duplicate and for dragging a layer to another tab. |
 | `project.ts`, `ora.ts`, `zip.ts`, `pdf.ts` | Save formats: the OpenRaster project, its `stack.xml`, a zip writer (stored entries) and reader (stored and deflated), and a one-image PDF. |
 | `ai.ts`, `aiFeatures.ts`, `aiGeometry.ts` | The webview side of the AI commands (model status and download, `subjectMask`, `upscaleCanvas`, `generativeEdit`, provider settings in `localStorage`), the features built on them, and their sizing math. |
 | `ops/types.ts` | `Op` (id, label, params, `run(img, params)`) and its parameter kinds: range, select, color, curves and LUT. |
 | `ops/adjustments.ts`, `ops/filters.ts` | 21 adjustments, and 37 filters in 8 menu groups. Lens blur is defined beside them and run only by the Focus / Bokeh tool. |
 | `ops/registry.ts`, `ops/runner.ts`, `ops/worker.ts` | `opsById`; `OpRunner`, which owns the op worker and matches replies by sequence number, and `PreviewSession`; and the worker, which holds the source image and selection mask and runs an op on a copy. |
 | `ops/img.ts`, `ops/curves.ts` | Pixel helpers (histogram, blur, color conversion, blending through a mask), curves, `.cube` parsing and 3D LUT lookup. |
-| `tools/tool.ts`, `tools/*.ts` | The `Tool` interface (pointer handlers, overlay, options, activate, deactivate, keys) and the tools: move, marquee, lasso, wand, crop, cutout, the retouch tools, focus, disperse, pen, brush, eraser, bucket, gradient, frame, shape, text, picker, zoom, hand and free transform, with shared dab and stroke code. |
-| `ui/menubar.ts`, `ui/toolbar.ts`, `ui/dock.ts`, `ui/panels.ts` | The menu bar, toolbar and options bar, panel docking (floating panels, quicklink bar, preview mode, theme), and the layers, history and navigator panels and status bar. |
+| `tools/tool.ts`, `tools/*.ts` | The `Tool` interface (pointer handlers, overlay, options, activate, deactivate, reset on a tab switch, keys) and the tools: move, marquee, lasso, wand, crop, cutout, the retouch tools, focus, disperse, pen, brush, eraser, bucket, gradient, frame, shape, text, picker, zoom, hand and free transform, with shared dab and stroke code. |
+| `ui/menubar.ts`, `ui/toolbar.ts`, `ui/dock.ts`, `ui/panels.ts` | The menu bar, toolbar and options bar, panel docking (floating panels, quicklink bar, preview mode, theme), and the layers, history and navigator panels and status bar. The layers panel starts a layer drag from a row. |
+| `ui/tabbar.ts`, `ui/popupMenu.ts`, `ui/layerDrag.ts` | The tab bar (switching, reordering, closing, its right-click menu, the list of all tabs, and file drops), a menu shown at a point, and dragging a layer onto another tab's canvas. |
 | `ui/opDialog.ts`, `ui/paramControls.ts`, `ui/curveEditor.ts` | The dialog for an op, with controls built from its params, a histogram and the curve editor. |
 | `ui/aiDialogs.ts`, `ui/preferences.ts` | The AI dialogs, and Preferences: the provider's base URL, model and key, and downloading and removing models. |
 | Other `ui/*.ts` | New document and URL dialogs, save options and the unsaved prompt, size dialogs, a generic form dialog, shortcuts, license, vector controls, and shared controls and icons. |
@@ -137,7 +139,7 @@ These go from the core to the webview. `tools/check-contract.mjs` checks that ev
 | `upscale-progress` | `infer::upscale` | `{ done, total }` tiles. |
 
 `ai.ts` listens to each only for the length of its call. The page also uses the window's close request to ask
-about unsaved changes.
+about every unsaved tab.
 
 ## On-device and generative AI
 
@@ -183,7 +185,9 @@ and everything but the old canvas inset by 8 pixels for expand.
 | **LATEST-PARAMS-APPLY** | Apply commits a preview only if it was computed from the latest parameters. | `PreviewSession.settled`, `runOp` |
 | **SELECTION-BOUNDS-OPS** | An op changes pixels only inside the selection, weighted by the selection mask. | `ops/worker.ts`, `blendThroughMask` |
 | **PIXELS-ON-IMAGE-LAYERS** | Ops and pixel AI features refuse text, shape and frame layers until they are rasterized. | `Editor.pixelLayer` |
-| **ONLY-ORA-SAVES** | Only an OpenRaster save marks the document saved; other formats leave it dirty. Save in the unsaved-changes prompt always writes an OpenRaster project. | `io.ts` `saveDocument`, `confirmDiscard` |
+| **ONLY-ORA-SAVES** | Only an OpenRaster save marks the document saved; other formats leave it dirty. Save in the unsaved-changes prompt always writes an OpenRaster project. | `io.ts` `saveDocument`, `confirmClose` |
+| **STATE-STAYS-WITH-TAB** | Only the Editor's copy-out and copy-in move a tab's view, saved position and mask target between the tab and the live fields; a switch clears the preview, pointer and selection offset. | `Editor.copyOut`, `Editor.copyIn` |
+| **RESULTS-GO-HOME** | Work that waits remembers its tab and delivers its result to that tab's history, or stops if the tab is no longer active or was closed. | `Editor.deliver`, `io.ts` `importBlob`, `runOp`, the frame, focus and AI features |
 | **STALE-FILLS-DROPPED** | A heal-object fill, which runs in a worker, is discarded if the layer's canvas was replaced or the history position changed while it ran. | `tools/retouchTools.ts` `healObject` |
 
 ## Testing

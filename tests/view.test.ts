@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cover, fit, nextZoom, toDoc, toScreen, zoomAt } from "../src/view";
+import { cover, fit, nextZoom, recentered, toDoc, toScreen, zoomAt } from "../src/view";
 
 describe("view math", () => {
   const v = { zoom: 2, panX: 10, panY: 20 };
@@ -49,5 +49,8 @@ describe("view math", () => {
     expect(c.zoom).toBeCloseTo(691 / 1080);
     expect(c.panY).toBe(0);
     expect(c.panX).toBe(Math.round((659 - 1920 * c.zoom) / 2));
+  });
+  it("keeps the centre point when the workspace is resized", () => {
+    expect(recentered({ zoom: 2, panX: 10, panY: 20 }, { w: 100, h: 100 }, { w: 140, h: 80 })).toEqual({ zoom: 2, panX: 30, panY: 10 });
   });
 });

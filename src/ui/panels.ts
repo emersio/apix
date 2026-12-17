@@ -7,6 +7,7 @@ import { kindName } from "../vector";
 import { MAX_ZOOM, MIN_ZOOM, nextZoom, zoomAt } from "../view";
 import { el, icon, twoTone } from "./controls";
 import { icons } from "./icons";
+import { startLayerDrag } from "./layerDrag";
 
 const THUMB_W = 44;
 const THUMB_H = 32;
@@ -146,6 +147,7 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
         row.addEventListener("pointerdown", (e) => {
           const t = e.target as HTMLElement;
           if (t.closest(".eye, .rename")) return;
+          if (e.button === 0) startLayerDrag(editor, l, thumbs[0], e);
           const maskTarget = t.classList.contains("mask") || (doc.activeId === l.id && !t.classList.contains("pixels") && editor.maskTarget);
           if (doc.activeId === l.id && maskTarget === editor.maskTarget) return;
           doc.activeId = l.id;

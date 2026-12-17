@@ -37,4 +37,5 @@ export const icons = {
   history: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2.5"/>',
   minimize: '<path d="M5 10h10"/>',
   close: '<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  chevronDown: '<path d="m5.5 8 4.5 4.5L14.5 8"/>',
 };

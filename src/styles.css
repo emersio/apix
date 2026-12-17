@@ -33,10 +33,11 @@ body {
   color: var(--text);
   display: grid;
   grid-template-columns: var(--tools-w) minmax(0, 1fr) var(--panels-w) var(--rail-w);
-  grid-template-rows: 28px 36px 1fr 24px;
+  grid-template-rows: 28px 36px auto 1fr 24px;
   grid-template-areas:
     "menu menu menu menu"
     "options options options options"
+    "tools tabs panels rail"
     "tools work panels rail"
     "status status status status";
   user-select: none;
@@ -307,6 +308,114 @@ input[type="range"] {
 .swap .icon {
   width: 13px;
   height: 13px;
+}
+
+#tabbar {
+  grid-area: tabs;
+  display: flex;
+  min-width: 0;
+  height: 30px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+#tabbar[hidden] {
+  display: none;
+}
+
+#tabbar .tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  flex: 0 1 220px;
+  align-items: center;
+  gap: 6px;
+  min-width: 90px;
+  padding: 0 2px 0 10px;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.tab.active {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.tab-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  visibility: hidden;
+}
+
+.tab.dirty .tab-dot {
+  visibility: visible;
+}
+
+#tabbar .icon-btn {
+  flex: none;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+}
+
+#tabbar .tab-list {
+  margin: 0 4px;
+}
+
+.popup-menu {
+  border-radius: 6px;
+}
+
+.tab.drop-target {
+  background: var(--active-bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.layer-drag {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.layer-drag canvas {
+  width: 44px;
+  height: 32px;
+}
+
+.menu-item.current {
+  color: var(--accent);
 }
 
 #workspace {
@@ -1112,9 +1221,10 @@ body.preview {
   --tools-w: 0px;
   --panels-w: 0px;
   --rail-w: 0px;
-  grid-template-rows: 0 0 1fr 24px;
+  grid-template-rows: 0 0 auto 1fr 24px;
 }
 
+body.preview #tabbar,
 body.preview #menubar,
 body.preview #optionsbar,
 body.preview #toolbar,

@@ -38,3 +38,7 @@ export function nextZoom(zoom: number, dir: 1 | -1) {
   if (dir > 0) return PRESETS.find((p) => p > zoom + 1e-9) ?? MAX_ZOOM;
   return [...PRESETS].reverse().find((p) => p < zoom - 1e-9) ?? MIN_ZOOM;
 }
+
+export function recentered(v: View, from: { w: number; h: number }, to: { w: number; h: number }): View {
+  return { zoom: v.zoom, panX: v.panX + (to.w - from.w) / 2, panY: v.panY + (to.h - from.h) / 2 };
+}

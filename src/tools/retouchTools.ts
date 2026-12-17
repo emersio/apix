@@ -236,6 +236,11 @@ export function cloneTool(editor: Editor): Tool {
       }
     },
   });
+  tool.reset = () => {
+    source = null;
+    offset = null;
+    sampled = null;
+  };
   return tool;
 }
 
@@ -320,7 +325,7 @@ export function healTool(editor: Editor): Tool {
 export function liquifyTool(editor: Editor): Tool {
   const o = { method: "push" as LiquifyMethod };
   let session: { layerCanvas: HTMLCanvasElement; position: number; orig: Img; field: Field } | null = null;
-  return dabTool(editor, {
+  const tool = dabTool(editor, {
     id: "liquify",
     label: "Liquify",
     key: "q",
@@ -364,5 +369,9 @@ export function liquifyTool(editor: Editor): Tool {
       if (session) session.position = editor.history.position;
     },
   });
+  tool.reset = () => {
+    session = null;
+  };
+  return tool;
 }
 
