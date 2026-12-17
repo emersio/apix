@@ -6,7 +6,6 @@ src-tauri/gen/
 .claude/
 .DS_Store
 AGENTS.md
-/spec/
 
 /.flatpak-builder/
 /builddir/
