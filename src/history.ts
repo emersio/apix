@@ -7,6 +7,7 @@ export interface Command {
 export class History {
   private entries: Command[] = [];
   private cursor = 0;
+  private dropped: Command | null = null;
   onChange: () => void = () => {};
 
   constructor(
@@ -22,7 +23,7 @@ export class History {
   record(cmd: Command) {
     this.entries.splice(this.cursor);
     this.entries.push(cmd);
-    if (this.entries.length > this.limit) this.entries.shift();
+    if (this.entries.length > this.limit) this.dropped = this.entries.shift()!;
     this.cursor = this.entries.length;
     this.onChange();
   }
@@ -58,7 +59,7 @@ export class History {
   }
 
   get current(): Command | null {
-    return this.entries[this.cursor - 1] ?? null;
+    return this.entries[this.cursor - 1] ?? this.dropped;
   }
 
   get labels() {

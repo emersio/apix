@@ -125,7 +125,7 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
     if (!session || !preview) return;
     const s = session;
     const img = await preview.settled();
-    if (!img) return;
+    if (!img || session !== s) return;
     const { width: w, height: h } = s.layer.canvas;
     editor.exec(pixelEdit("Focus", pixelsOf(s.layer), { x: 0, y: 0, w, h }, s.before, new ImageData(new Uint8ClampedArray(img.data), w, h)));
     end();

@@ -30,7 +30,8 @@ async function subjectReady(purpose: string) {
 
 async function layerMask(editor: Editor, purpose: string): Promise<{ layer: Layer; mask: Uint8Array } | null> {
   const layer = editor.pixelLayer(purpose);
-  if (!layer || !(await subjectReady(purpose))) return null;
+  const tab = editor.active;
+  if (!layer || !(await subjectReady(purpose)) || editor.active !== tab) return null;
   const mask = await withProgress("Finding the subject…", () => subjectMask(layer.canvas));
   return { layer, mask };
 }
@@ -133,9 +134,10 @@ async function upscaleBy(source: HTMLCanvasElement, factor: number, onTile: (don
 
 export async function superScale(editor: Editor, factor: number) {
   const doc = editor.doc;
+  const tab = editor.active;
   if (!doc) return;
   if (!superScaleAllowed(doc.width, doc.height, factor)) return editor.notify("The result would exceed 25 megapixels.");
-  if (!(await ensureModels(["upscale-x2", "upscale-x4"], "AI super scale"))) return;
+  if (!(await ensureModels(["upscale-x2", "upscale-x4"], "AI super scale")) || editor.active !== tab) return;
   const raster = doc.layers.filter((l) => !l.vector);
   const pixels = new Map<Layer, HTMLCanvasElement>();
   try {

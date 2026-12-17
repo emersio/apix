@@ -22,5 +22,6 @@ export interface Tool {
   optionsKey?(): string;
   activate?(): void;
   deactivate?(): void;
+  reset?(): void;
   keydown?(e: KeyboardEvent): boolean;
 }

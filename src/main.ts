@@ -3,7 +3,7 @@ import { hasFreshClip, pasteInternal } from "./edit";
 import { Editor } from "./editor";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { confirmDiscard, importBlob, newDocument, openLaunchFile, pickCube, pickImageCanvas } from "./io";
+import { confirmClose, importBlob, isProject, newDocument, openFiles, openLaunchFile, pickCube, pickImageCanvas } from "./io";
 import { adjustments, filterGroups } from "./ops/registry";
 import { OpRunner } from "./ops/runner";
 import type { Op } from "./ops/types";
@@ -30,6 +30,7 @@ import { runOp } from "./ui/opDialog";
 import { mountDock } from "./ui/dock";
 import { newDocumentDialog } from "./ui/fileDialogs";
 import { mountHistoryPanel, mountLayersPanel, mountNavigatorPanel, mountStatusbar } from "./ui/panels";
+import { mountTabbar } from "./ui/tabbar";
 import { mountOptionsbar, mountToolbar, swapColors } from "./ui/toolbar";
 import { toDoc, zoomAt } from "./view";
 
@@ -75,7 +76,6 @@ const reportError = (err: unknown) => editor.notify(`Error: ${err instanceof Err
 
 const showNewDialog = async () => {
   try {
-    if (!(await confirmDiscard(editor))) return;
     const choice = await newDocumentDialog();
     if (choice) newDocument(editor, choice.name, choice.width, choice.height, choice.background);
   } catch (err) {
@@ -88,6 +88,13 @@ const transforms = {
   free: transformTool(editor, "free", () => editor.setTool(resumeTool)),
   distort: transformTool(editor, "distort", () => editor.setTool(resumeTool)),
 };
+editor.beforeSwitch = () => {
+  if (editor.tool === transforms.free || editor.tool === transforms.distort) editor.setTool(resumeTool);
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+};
+let pointerHeld = false;
+document.addEventListener("pointerdown", () => (pointerHeld = true), true);
+for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, () => (pointerHeld = false), true);
 let refit = false;
 const dock = mountDock((fit) => {
   refit ||= fit;
@@ -114,6 +121,13 @@ mountNavigatorPanel($("navigator-panel"), editor);
 mountLayersPanel($("layers-panel"), editor, actions);
 mountHistoryPanel($("history-panel"), editor);
 mountStatusbar($("statusbar"), editor);
+mountTabbar($("tabbar"), editor, actions);
+let tabbarShown = false;
+editor.onTabsChange(() => {
+  if (tabbarShown === editor.tabs.length > 0) return;
+  tabbarShown = !tabbarShown;
+  refit = true;
+});
 
 const empty = $<HTMLElement>("empty");
 $("empty-open").addEventListener("click", actions.open.run);
@@ -161,6 +175,7 @@ viewport.addEventListener("pointerdown", (e) => {
     toolDown = true;
     editor.tool.down?.(te);
   }
+  editor.gesture = toolDown || pan.active;
   updateCursor(te);
 });
 
@@ -181,6 +196,7 @@ const release = (e: PointerEvent) => {
     toolDown = false;
     editor.tool.up?.(te);
   }
+  editor.gesture = false;
   updateCursor(te);
 };
 viewport.addEventListener("pointerup", release);
@@ -205,12 +221,16 @@ viewport.addEventListener(
 const allActions: Action[] = [...Object.values(actions), ...adjustActions, ...filterActions.flat()];
 
 function combo(e: KeyboardEvent) {
-  const key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : ({ Equal: "=", Minus: "-", BracketLeft: "[", BracketRight: "]" } as Record<string, string>)[e.code] ?? e.key;
+  const key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : ({ Equal: "=", Minus: "-", BracketLeft: "[", BracketRight: "]", Tab: "Tab" } as Record<string, string>)[e.code] ?? e.key;
   const altGr = e.getModifierState("AltGraph");
   return `${e.ctrlKey || e.metaKey || altGr ? "Ctrl+" : ""}${e.shiftKey ? "Shift+" : ""}${e.altKey || altGr ? "Alt+" : ""}${key}`;
 }
 
+const dialogOpen = () => document.querySelector("dialog[open]") !== null;
+editor.busy = () => pointerHeld || dialogOpen();
+
 document.addEventListener("keydown", (e) => {
+  if (dialogOpen()) return;
   const target = e.target as HTMLElement;
   if (target.closest("input, select, textarea, dialog")) return;
   if (e.code === "Space") {
@@ -253,13 +273,14 @@ function firstImage(files: Iterable<File | null>) {
 
 async function importFile(file: File, name = file.name.replace(/\.[^.]+$/, "")) {
   try {
-    await importBlob(editor, file, name, editor.doc !== null);
+    await importBlob(editor, file, name, editor.active);
   } catch (err) {
-    editor.notify(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    reportError(err);
   }
 }
 
 document.addEventListener("paste", (e) => {
+  if (dialogOpen()) return;
   if ((e.target as HTMLElement).closest?.("input, textarea")) return;
   if (editor.doc && hasFreshClip()) {
     e.preventDefault();
@@ -279,21 +300,42 @@ workspace.addEventListener("dragover", (e) => {
 });
 workspace.addEventListener("drop", (e) => {
   e.preventDefault();
-  const file = firstImage(e.dataTransfer?.files ?? []);
+  const files = [...(e.dataTransfer?.files ?? [])];
+  if (!editor.doc) {
+    openFiles(editor, files).catch(reportError);
+    return;
+  }
+  const file = firstImage(files);
   if (file) importFile(file);
+  const projects = files.filter(isProject);
+  if (projects.length) openFiles(editor, projects).catch(reportError);
 });
+for (const type of ["dragover", "drop"] as const)
+  document.addEventListener(type, (e) => {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+  });
 
 window.setInterval(() => {
   if (editor.doc?.selection) editor.requestRender();
 }, 120);
 
+let closing = false;
 if (isTauri())
   getCurrentWindow().onCloseRequested(async (e) => {
+    if (closing) {
+      e.preventDefault();
+      return;
+    }
+    closing = true;
     try {
-      if (!(await confirmDiscard(editor))) e.preventDefault();
+      if (!(await confirmClose(editor, [...editor.tabs]))) e.preventDefault();
     } catch (err) {
       e.preventDefault();
       reportError(err);
+    } finally {
+      closing = false;
     }
   });
 

@@ -4,7 +4,8 @@ import { readFile, writeFile } from "@tauri-apps/plugin-fs";
 import { addLayer } from "./commands";
 import { compositeLayers, flatten } from "./compose";
 import { context, createCanvas, createDoc, newLayer } from "./doc";
-import type { Editor } from "./editor";
+import { withProgress } from "./ai";
+import type { Editor, Tab } from "./editor";
 import { parseCube } from "./ops/curves";
 import { openProject, pngBytes, saveBytes, type SaveFormat } from "./project";
 import { urlDialog } from "./ui/fileDialogs";
@@ -13,9 +14,16 @@ import { saveDialog, unsavedDialog } from "./ui/saveDialog";
 const OPEN_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"];
 const FORMAT_NAMES: Record<SaveFormat, string> = { jpg: "JPEG", png: "PNG", webp: "WebP", pdf: "PDF", ora: "OpenRaster" };
 
+function fileName(path: string) {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
 function baseName(path: string) {
-  const file = path.split(/[\\/]/).pop() ?? path;
-  return file.replace(/\.[^.]+$/, "") || "Untitled";
+  return fileName(path).replace(/\.[^.]+$/, "") || "Untitled";
+}
+
+export function isProject(file: File) {
+  return /\.ora$/i.test(file.name);
 }
 
 async function decode(blob: Blob) {
@@ -37,17 +45,16 @@ export function newDocument(editor: Editor, name: string, width: number, height:
   editor.load(createDoc(name, width, height, layer), "New");
 }
 
-export async function importBlob(editor: Editor, blob: Blob, name: string, asLayer: boolean) {
+export async function importBlob(editor: Editor, blob: Blob, name: string, into: Tab | null) {
   const canvas = await decode(blob);
-  const doc = editor.doc;
-  if (!doc || !asLayer) {
-    const layer = newLayer("Background", canvas);
-    editor.load(createDoc(name, canvas.width, canvas.height, layer), "Open");
+  if (!into) {
+    editor.load(createDoc(name, canvas.width, canvas.height, newLayer("Background", canvas)), "Open");
     return;
   }
+  const doc = into.doc;
   const layer = newLayer(name, canvas, Math.round((doc.width - canvas.width) / 2), Math.round((doc.height - canvas.height) / 2));
   const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
-  editor.exec(addLayer("Add image", doc, layer, above));
+  if (editor.deliver(into, addLayer("Add image", doc, layer, above)) && into !== editor.active) editor.notify(`Added to ${doc.name}`);
 }
 
 export async function pickImageCanvas() {
@@ -57,23 +64,41 @@ export async function pickImageCanvas() {
 }
 
 export async function openImage(editor: Editor, asLayer: boolean) {
-  const extensions = asLayer ? OPEN_EXTENSIONS : [...OPEN_EXTENSIONS, "ora"];
-  const path = await open({ multiple: false, directory: false, filters: [{ name: "Images", extensions }] });
-  if (path) await openBytes(editor, path, await readFile(path), asLayer);
+  if (asLayer) {
+    const into = editor.active;
+    const path = await open({ multiple: false, directory: false, filters: [{ name: "Images", extensions: OPEN_EXTENSIONS }] });
+    if (path) await importBlob(editor, new Blob([await readFile(path)]), baseName(path), into);
+    return;
+  }
+  const paths = await open({ multiple: true, directory: false, filters: [{ name: "Images", extensions: [...OPEN_EXTENSIONS, "ora"] }] });
+  if (paths) await openEach(editor, paths, (path) => path, readFile);
+}
+
+export async function openFiles(editor: Editor, files: Iterable<File>) {
+  const wanted = [...files].filter((f) => isProject(f) || f.type.startsWith("image/"));
+  await openEach(editor, wanted, (f) => f.name, async (f) => new Uint8Array(await f.arrayBuffer()));
+}
+
+async function openEach<T>(editor: Editor, items: T[], path: (item: T) => string, bytes: (item: T) => Promise<Uint8Array<ArrayBuffer>>) {
+  const failed: string[] = [];
+  for (const item of items) {
+    try {
+      await openBytes(editor, path(item), await bytes(item));
+    } catch {
+      failed.push(fileName(path(item)));
+    }
+  }
+  if (failed.length) editor.notify(`Could not open ${failed.join(", ")}.`);
 }
 
 export async function openLaunchFile(editor: Editor) {
   const path = await invoke<string | null>("launch_path");
-  if (path) await openBytes(editor, path, new Uint8Array(await invoke<ArrayBuffer>("launch_bytes")), false);
+  if (path) await openBytes(editor, path, new Uint8Array(await invoke<ArrayBuffer>("launch_bytes")));
 }
 
-async function openBytes(editor: Editor, path: string, bytes: Uint8Array<ArrayBuffer>, asLayer: boolean) {
-  if (!asLayer && path.toLowerCase().endsWith(".ora")) {
-    if (await confirmDiscard(editor)) editor.load(await openProject(bytes, baseName(path)), "Open");
-    return;
-  }
-  if (!asLayer && !(await confirmDiscard(editor))) return;
-  await importBlob(editor, new Blob([bytes]), baseName(path), asLayer);
+async function openBytes(editor: Editor, path: string, bytes: Uint8Array<ArrayBuffer>) {
+  if (path.toLowerCase().endsWith(".ora")) editor.load(await openProject(bytes, baseName(path)), "Open");
+  else await importBlob(editor, new Blob([bytes]), baseName(path), null);
 }
 
 export async function pickCube() {
@@ -84,15 +109,21 @@ export async function pickCube() {
 }
 
 export async function saveDocument(editor: Editor, format?: SaveFormat) {
-  const doc = editor.doc;
-  if (!doc) return false;
+  const tab = editor.active;
+  if (!tab) return false;
+  const doc = tab.doc;
   const choice = await saveDialog(doc, format);
   if (!choice) return false;
   const path = await save({ defaultPath: `${choice.name}.${choice.format}`, filters: [{ name: FORMAT_NAMES[choice.format], extensions: [choice.format] }] });
   if (!path) return false;
-  await writeFile(path, await saveBytes(doc, choice));
+  const at = await withProgress("Saving…", async () => {
+    const at = tab.history.current;
+    await writeFile(path, await saveBytes(doc, choice));
+    return at;
+  });
   doc.name = baseName(path);
-  if (choice.format === "ora") editor.markSaved();
+  if (choice.format === "ora") editor.markSaved(tab, at);
+  editor.tabsChanged();
   editor.notify(`Saved ${path}`);
   return true;
 }
@@ -115,23 +146,33 @@ export async function quickExportLayer(editor: Editor) {
   if (flat) await exportPng(editor, flat.canvas, layer.name);
 }
 
-export async function confirmDiscard(editor: Editor) {
-  if (!editor.dirty || !editor.doc) return true;
-  const answer = await unsavedDialog(editor.doc.name);
-  if (answer === "cancel") return false;
-  if (answer === "discard") return true;
-  const written = await saveDocument(editor, "ora");
-  if (written && editor.dirty) editor.notify("Only an OpenRaster project save keeps the layers; the changes still count as unsaved.");
-  return !editor.dirty;
+export async function confirmClose(editor: Editor, tabs: Tab[]) {
+  if (editor.active && tabs.includes(editor.active)) editor.settle();
+  for (const tab of tabs) {
+    if (!editor.isDirty(tab)) continue;
+    if (!editor.activate(tab)) return false;
+    const answer = await unsavedDialog(tab.doc.name);
+    if (answer === "cancel") return false;
+    if (answer === "discard") continue;
+    const written = await saveDocument(editor, "ora");
+    if (editor.isDirty(tab)) {
+      if (written) editor.notify("Only an OpenRaster project save keeps the layers; the changes still count as unsaved.");
+      return false;
+    }
+  }
+  return true;
 }
 
-export async function closeDocument(editor: Editor) {
-  if (await confirmDiscard(editor)) editor.close();
+export async function closeTabs(editor: Editor, tabs: Tab[]) {
+  if (!(await confirmClose(editor, tabs))) return false;
+  for (const tab of tabs) editor.closeTab(tab);
+  return true;
 }
 
 export async function openUrl(editor: Editor, asLayer: boolean) {
+  const into = asLayer ? editor.active : null;
   const url = await urlDialog();
-  if (!url || (!asLayer && !(await confirmDiscard(editor)))) return;
+  if (!url) return;
   editor.notify(`Loading ${url}`);
   const bytes = new Uint8Array(await invoke<ArrayBuffer>("fetch_url", { url }));
   const path = new URL(url).pathname;
@@ -139,7 +180,7 @@ export async function openUrl(editor: Editor, asLayer: boolean) {
   try {
     name = decodeURIComponent(path);
   } catch {}
-  await importBlob(editor, new Blob([bytes]), baseName(name), asLayer);
+  await importBlob(editor, new Blob([bytes]), baseName(name), into);
 }
 
 export async function printImage(editor: Editor) {

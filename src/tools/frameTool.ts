@@ -5,7 +5,7 @@ import { normRect } from "../geometry";
 import { button, el, twoTone } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { frameControls, layerTarget } from "../ui/vectorControls";
-import { defaultStyles, renderVector, type FrameContent, type Vector } from "../vector";
+import { changeVector, defaultStyles, rendered, renderVector, stateOf, type FrameContent, type Vector } from "../vector";
 import { toScreen } from "../view";
 import { choice } from "./select";
 import { hitVector, outlineLayer } from "./textTool";
@@ -44,13 +44,12 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
 
   async function setImage() {
     const layer = activeFrame();
-    if (!layer) return;
+    const tab = editor.active;
+    if (!layer || !tab) return;
     try {
       const image = await pickImage();
       if (!image || layer.vector?.kind !== "frame") return;
-      const t = layerTarget<FrameVector>(editor, layer);
-      t.live((v) => ({ ...v, image }));
-      t.commit("Set frame image");
+      editor.deliver(tab, changeVector("Set frame image", layer, stateOf(layer), rendered(layer, { ...layer.vector, image })));
     } catch (err) {
       editor.notify(`Error: ${(err as Error).message}`);
     }

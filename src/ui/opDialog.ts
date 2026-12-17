@@ -24,16 +24,14 @@ export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: P
   const before = context(layer.canvas).getImageData(0, 0, w, h);
   runner.load({ data: before.data.slice(), width: w, height: h }, mask);
 
-  const commit = (img: Img) => {
-    const after = new ImageData(new Uint8ClampedArray(img.data), w, h);
-    editor.exec(pixelEdit(labelOf(op), pixelsOf(layer), { x: 0, y: 0, w, h }, before, after));
-  };
+  const edit = (img: Img) => pixelEdit(labelOf(op), pixelsOf(layer), { x: 0, y: 0, w, h }, before, new ImageData(new Uint8ClampedArray(img.data), w, h));
+  const commit = (img: Img) => editor.exec(edit(img));
 
   if (op.params.length === 0) {
+    const tab = editor.active!;
     editor.notify(`${labelOf(op)}…`);
     try {
-      commit(await runner.run(op.id, {}));
-      editor.notify("");
+      if (editor.deliver(tab, edit(await runner.run(op.id, {})))) editor.notify("");
     } catch (err) {
       editor.notify(`Error: ${(err as Error).message}`);
     }

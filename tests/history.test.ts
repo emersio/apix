@@ -89,4 +89,16 @@ describe("History", () => {
     h.jumpTo(0);
     expect(calls).toBe(4);
   });
+  it("reports the last dropped step at the bottom of a full stack", () => {
+    const { add } = counter();
+    const h = new History("New", 2);
+    const first = add(1);
+    h.exec(first);
+    h.exec(add(2));
+    h.exec(add(3));
+    h.undo();
+    h.undo();
+    expect(h.canUndo).toBe(false);
+    expect(h.current).toBe(first);
+  });
 });
