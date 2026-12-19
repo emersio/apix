@@ -68,6 +68,13 @@
   </supports>
 
   <releases>
+    <release version="1.1.0" date="2026-12-19">
+      <description>
+        <p>Images open in tabs, each with its own layers, history and view. Open several at once, switch with Ctrl+Tab and Ctrl+Shift+Tab, drag tabs to reorder them, and drag a layer onto another tab to copy it there. Images dropped on the tab strip open in new tabs, and File › Close all closes every tab, asking about each one with unsaved changes.</p>
+        <p>Help › Privacy Policy… and Help › Terms of Service… open Apix's privacy policy and terms of service on apixeditor.com.</p>
+        <p>Report a problem is now Send feedback….</p>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-12-14">
       <description>
         <p>Help › License… shows Apix's license, the GNU General Public License version 3 or later with its additional permission for DirectML and the WebView2 loader, and opens the third-party notices on apixeditor.com.</p>
