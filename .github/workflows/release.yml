@@ -129,6 +129,6 @@ jobs:
       # GITHUB_TOKEN can't start workflows in another repository, so this uses a separate token.
       - name: Add the bundle to the Flatpak repository
         env:
-          GH_TOKEN: ${{ secrets.FLATPAK_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.PACKAGES_RELEASE_TOKEN }}
           PACKAGES_REPO: ${{ vars.PACKAGES_REPO }}
         run: gh workflow run publish.yml --repo "$PACKAGES_REPO" --ref main
