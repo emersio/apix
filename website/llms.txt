@@ -1,0 +1,22 @@
+# Apix
+
+> A free, open-source image editor for Windows, macOS and Linux, with layers, masks, 26 tools, 21 adjustments, 37 filters and AI that runs on your own computer.
+
+Selecting a subject, cutting it out, splitting a photo into layers and enlarging an image up to 8× run on on-device models, which Apix downloads when asked. Generative fill and expand work with an image-editing provider the user chooses, with their own key. Projects save as OpenRaster (.ora), and finished images as JPG, PNG, WebP or PDF. There is no account, no analytics and no update check.
+
+License: GPL-3.0-or-later, with an additional permission for two Microsoft components.
+
+## Install
+
+- [Microsoft Store](https://apps.microsoft.com/detail/9NRCSG04R2SC): Windows 10 or 11, 64-bit
+- [Flatpak](https://emersio.github.io/packages/flatpak/apix.flatpakref): Linux, x86_64. `flatpak install --user https://emersio.github.io/packages/flatpak/apix.flatpakref`
+- [Homebrew](https://github.com/emersio/homebrew-tap): Macs with Apple Silicon, on macOS 14 or later. `brew install --cask emersio/tap/apix`
+
+## Links
+
+- [Website](https://apixeditor.com/)
+- [Source code](https://github.com/emersio/apix)
+- [README](https://github.com/emersio/apix/blob/main/README.md)
+- [Report a problem](https://github.com/emersio/apix/issues)
+- [Privacy Policy](https://apixeditor.com/privacy.html)
+- [Terms of Service](https://apixeditor.com/terms.html)
