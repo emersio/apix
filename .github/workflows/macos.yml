@@ -1,0 +1,48 @@
+name: macos
+
+on:
+  pull_request:
+    paths:
+      - flatpak/*.metainfo.xml
+      - .github/workflows/macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-macos:
+    runs-on: blacksmith-6vcpu-macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Build the page Tauri embeds
+        run: npm run build
+
+      - name: Run tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Build the app
+        run: npx tauri build --target aarch64-apple-darwin --bundles app
+
+      - name: Check the app's architecture, minimum macOS version and icon
+        working-directory: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Apix.app/Contents
+        run: |
+          archs=$(lipo -archs MacOS/*)
+          minimum=$(plutil -extract LSMinimumSystemVersion raw Info.plist)
+          icon=$(plutil -extract CFBundleIconFile raw Info.plist)
+          echo "archs: $archs, minimum macOS: $minimum, icon: $icon"
+          [ "$archs" = arm64 ]
+          [ "$minimum" = 14.0 ]
+          cmp "Resources/${icon%.icns}.icns" "$GITHUB_WORKSPACE/src-tauri/icons/icon.icns"

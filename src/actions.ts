@@ -6,6 +6,7 @@ import { clear, copy, cut, fill, flipLayer, hasFreshClip, pasteInternal, rotateL
 import { canvasSize, changeBackground, cropToSelection, flipImage, resizeImage, rotateImage, trim } from "./image";
 import { canMergeDown, duplicate, flattenImage, mergeDown, mergeVisible } from "./layers";
 import { addMask, applyMask, extractMask, invertLayerMask, maskToSelection, removeMask, selectionToMask } from "./masks";
+import { isMac, keyLabel } from "./keys";
 import { closeTabs, importBlob, openImage, openUrl, printImage, quickExportImage, quickExportLayer, saveDocument } from "./io";
 import { color, range, select, type Op } from "./ops/types";
 import { cropMask, decode, encode, invertMask } from "./selection";
@@ -63,7 +64,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     print: { label: "Print…", keys: "Ctrl+P", run: () => guard(printImage(editor)), enabled: hasDoc },
     exportImage: { label: "Quick export image as PNG…", run: () => guard(quickExportImage(editor)), enabled: hasDoc },
     exportLayer: { label: "Quick export layer as PNG…", run: () => guard(quickExportLayer(editor)), enabled: hasLayer },
-    close: { label: "Close", keys: "Ctrl+Q", run: () => guard(closeTabs(editor, editor.active ? [editor.active] : [])), enabled: hasDoc },
+    close: { label: "Close", keys: isMac ? "Ctrl+W" : "Ctrl+Q", run: () => guard(closeTabs(editor, editor.active ? [editor.active] : [])), enabled: hasDoc },
     closeAll: { label: "Close all", run: () => guard(closeTabs(editor, [...editor.tabs])), enabled: hasDoc },
     nextTab: { label: "Next tab", keys: "Ctrl+Tab", run: () => editor.cycleTab(1), enabled: () => editor.tabs.length > 1 },
     previousTab: { label: "Previous tab", keys: "Ctrl+Shift+Tab", run: () => editor.cycleTab(-1), enabled: () => editor.tabs.length > 1 },
@@ -130,7 +131,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
             }
             editor.notify("The clipboard has no image.");
           })
-          .catch(() => editor.notify("Press Ctrl+V to paste an image from another app."));
+          .catch(() => editor.notify(`Press ${keyLabel("Ctrl+V")} to paste an image from another app.`));
       },
     },
     clear: { label: "Clear", keys: "Delete", enabled: hasSelection, run: () => clear(editor) },
@@ -326,7 +327,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     preview: { label: "Toggle preview mode", keys: "Tab", run: () => dock.togglePreview(), enabled: always },
     fullScreen: {
       label: "Toggle full screen",
-      keys: "F11",
+      keys: isMac ? undefined : "F11",
       enabled: always,
       run: () => {
         const win = getCurrentWindow();

@@ -3,6 +3,7 @@ import { flatten } from "../compose";
 import { BLEND_MODES, context, createCanvas, type Blend, type Layer } from "../doc";
 import { paintStep, tinted } from "../edit";
 import type { Editor } from "../editor";
+import { altKey } from "../keys";
 import { maskValue, paintMask } from "../masks";
 import { gaussPlane, hexToRgb } from "../ops/img";
 import { cropMask, floodSelect, maskCanvas } from "../selection";
@@ -246,7 +247,7 @@ export function pickerTool(editor: Editor): Tool {
         { class: "options" },
         choice("Sample", [["image", "Whole image"], ["layer", "Active layer"]], () => o.sample, (v) => (o.sample = v)),
         choice("Size", [["1", "1 px"], ["3", "3 × 3 average"], ["5", "5 × 5 average"]], () => o.size, (v) => (o.size = v)),
-        el("span", { class: "hint" }, "Alt-click sets the secondary color."),
+        el("span", { class: "hint" }, `${altKey}-click sets the secondary color.`),
       );
     },
   };

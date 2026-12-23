@@ -4,27 +4,57 @@ mod net;
 mod provider;
 
 use std::path::PathBuf;
-use tauri::ipc::Response;
+use std::sync::Mutex;
+use tauri::Manager;
+use tauri_plugin_fs::FsExt;
 use tauri_plugin_opener::OpenerExt;
 
-fn launch_file() -> Option<PathBuf> {
-    std::env::args_os()
-        .nth(1)
-        .map(PathBuf::from)
+#[derive(Default)]
+struct Opened(Mutex<Vec<String>>);
+
+fn hand_over(app: &tauri::AppHandle, files: impl IntoIterator<Item = PathBuf>) {
+    let files = files
+        .into_iter()
         .filter(|p| p.is_file())
+        .filter_map(|p| std::path::absolute(p).ok());
+    for file in files {
+        let _ = app.fs_scope().allow_file(&file);
+        let path = file.to_string_lossy().into_owned();
+        app.state::<Opened>().0.lock().unwrap().push(path);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn hand_over_running(app: &tauri::AppHandle, files: impl IntoIterator<Item = PathBuf>) {
+    use tauri::Emitter;
+    hand_over(app, files);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        let _ = window.emit("open-files", ());
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(own)) = menu.items()?.first() {
+        own.remove_at(own.items()?.len() - 1)?;
+        own.append(&MenuItem::with_id(
+            app,
+            "quit",
+            "Quit Apix",
+            true,
+            Some("Cmd+Q"),
+        )?)?;
+    }
+    Ok(menu)
 }
 
 #[tauri::command]
-fn launch_path() -> Option<String> {
-    launch_file().map(|p| p.to_string_lossy().into_owned())
-}
-
-#[tauri::command]
-fn launch_bytes() -> Result<Response, String> {
-    let path = launch_file().ok_or("No file was opened with Apix.")?;
-    std::fs::read(path)
-        .map(Response::new)
-        .map_err(|e| e.to_string())
+fn opened_files(opened: tauri::State<Opened>) -> Vec<String> {
+    std::mem::take(&mut *opened.0.lock().unwrap())
 }
 
 #[tauri::command]
@@ -60,12 +90,21 @@ fn open_notices(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu).on_menu_event(|app, event| {
+        if let (true, Some(window)) = (event.id() == "quit", app.get_webview_window("main")) {
+            let _ = window.close();
+        }
+    });
+    builder
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(infer::Sessions::default())
+        .manage(Opened::default())
         .setup(|app| {
+            hand_over(app.handle(), std::env::args_os().nth(1).map(PathBuf::from));
             tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
                 .enable_clipboard_access()
                 .build()?;
@@ -82,13 +121,18 @@ pub fn run() {
             infer::segment,
             infer::upscale,
             net::fetch_url,
-            launch_path,
-            launch_bytes,
+            opened_files,
             open_feedback,
             open_notices,
             open_privacy,
             open_terms,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                hand_over_running(_app, urls.iter().filter_map(|url| url.to_file_path().ok()));
+            }
+        });
 }

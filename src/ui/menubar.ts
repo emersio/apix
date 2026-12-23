@@ -1,4 +1,5 @@
 import type { Menu } from "../actions";
+import { keyLabel } from "../keys";
 import { el } from "./controls";
 
 export function mountMenubar(root: HTMLElement, menus: Menu[]) {
@@ -19,7 +20,7 @@ export function mountMenubar(root: HTMLElement, menus: Menu[]) {
       ...menus[i].items.map((item) => {
         if (item === "-") return el("div", { class: "menu-sep" });
         const enabled = item.enabled();
-        const row = el("button", { type: "button", class: "menu-item", disabled: !enabled }, el("span", {}, item.label), el("span", { class: "keys" }, item.keys ?? ""));
+        const row = el("button", { type: "button", class: "menu-item", disabled: !enabled }, el("span", {}, item.label), el("span", { class: "keys" }, item.keys ? keyLabel(item.keys) : ""));
         row.addEventListener("click", () => {
           close();
           item.run();

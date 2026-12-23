@@ -2,8 +2,10 @@ import { buildActions, buildMenus, opActions, type Action } from "./actions";
 import { hasFreshClip, pasteInternal } from "./edit";
 import { Editor } from "./editor";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { confirmClose, importBlob, isProject, newDocument, openFiles, openLaunchFile, pickCube, pickImageCanvas } from "./io";
+import { confirmClose, importBlob, isProject, newDocument, openFiles, openWaitingFiles, pickCube, pickImageCanvas } from "./io";
+import { isMac } from "./keys";
 import { adjustments, filterGroups } from "./ops/registry";
 import { OpRunner } from "./ops/runner";
 import type { Op } from "./ops/types";
@@ -245,6 +247,7 @@ document.addEventListener("keydown", (e) => {
   const keys = combo(e);
   const action = allActions.find((a) => !a.native && (a.keys === keys || (keys === "Ctrl+Y" && a === actions.redo)));
   if (action) {
+    if (isMac && !action.enabled()) return;
     e.preventDefault();
     if (action.enabled()) action.run();
     return;
@@ -252,6 +255,11 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState("AltGraph")) return;
   if (editor.doc && editor.tool.keydown?.(e)) {
     e.preventDefault();
+    return;
+  }
+  if (isMac && e.key === "Backspace" && actions.clear.enabled()) {
+    e.preventDefault();
+    actions.clear.run();
     return;
   }
   const tool = editor.tools.find((t) => t.key === e.key.toLowerCase());
@@ -340,4 +348,7 @@ if (isTauri())
   });
 
 editor.changed();
-if (isTauri()) openLaunchFile(editor).catch(reportError);
+if (isTauri()) {
+  const openWaiting = () => openWaitingFiles(editor).catch(reportError);
+  listen("open-files", openWaiting).then(openWaiting).catch(reportError);
+}

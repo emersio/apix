@@ -1,6 +1,7 @@
 import { addLayer, compound, deleteLayer, setLayerProp } from "../commands";
 import { newLayer, type Layer } from "../doc";
 import type { Editor } from "../editor";
+import { keyLabel } from "../keys";
 import { button, el, twoTone } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { defaultsTarget, layerTarget, textControls } from "../ui/vectorControls";
@@ -87,7 +88,7 @@ export function textTool(editor: Editor): Tool {
   function startEdit(layer: Layer, created: boolean) {
     const v = layer.vector as TextVector;
     const input = el("textarea", { value: v.text, spellcheck: false });
-    const panel = el("div", { class: "text-editor" }, input, el("div", { class: "row end" }, el("span", { class: "hint" }, "Ctrl+Enter or Esc to finish"), button("Done", finish, "primary")));
+    const panel = el("div", { class: "text-editor" }, input, el("div", { class: "row end" }, el("span", { class: "hint" }, `${keyLabel("Ctrl+Enter")} or Esc to finish`), button("Done", finish, "primary")));
     const s = { layer, before: stateOf(layer), name: layer.name, created, panel, input };
     editing = s;
     input.addEventListener("input", () => {

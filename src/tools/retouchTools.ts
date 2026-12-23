@@ -2,6 +2,7 @@ import { flatten } from "../compose";
 import { context } from "../doc";
 import type { Editor } from "../editor";
 import type { Rect } from "../geometry";
+import { altKey } from "../keys";
 import { hexToRgb, hslToRgb, luma, rgbToHsl, type Img } from "../ops/img";
 import { bestHealOffset, healPoisson, healSoft, liquifyDab, newField, warpRegion, type Field, type LiquifyMethod } from "../retouch";
 import { maskBounds } from "../transform";
@@ -189,7 +190,7 @@ export function cloneTool(editor: Editor): Tool {
     },
     start(s, e) {
       if (!source) {
-        editor.notify("Alt-click (or use Source mode) to set where to clone from.");
+        editor.notify(`${altKey}-click (or use Source mode) to set where to clone from.`);
         return false;
       }
       if (!offset || !o.aligned) offset = { x: Math.round(source.x - e.x), y: Math.round(source.y - e.y) };
