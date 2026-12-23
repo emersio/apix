@@ -91,9 +91,8 @@ async function openEach<T>(editor: Editor, items: T[], path: (item: T) => string
   if (failed.length) editor.notify(`Could not open ${failed.join(", ")}.`);
 }
 
-export async function openLaunchFile(editor: Editor) {
-  const path = await invoke<string | null>("launch_path");
-  if (path) await openBytes(editor, path, new Uint8Array(await invoke<ArrayBuffer>("launch_bytes")));
+export async function openWaitingFiles(editor: Editor) {
+  await openEach(editor, await invoke<string[]>("opened_files"), (path) => path, readFile);
 }
 
 async function openBytes(editor: Editor, path: string, bytes: Uint8Array<ArrayBuffer>) {

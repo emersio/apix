@@ -70,12 +70,10 @@ export function copy(editor: Editor) {
     ctx.drawImage(maskCanvas(t.sel, t.w, t.h), -r.x, -r.y);
   }
   clipboard = { canvas: piece, x: t.layer.x + r.x, y: t.layer.y + r.y, fresh: true };
-  piece.toBlob((blob) => {
-    if (!blob) return;
-    navigator.clipboard
-      .write([new ClipboardItem({ "image/png": blob })])
-      .catch(() => editor.notify("Copied inside Apix; the system clipboard did not accept the image."));
-  }, "image/png");
+  const png = new Promise<Blob>((resolve, reject) => setTimeout(() => piece.toBlob((blob) => (blob ? resolve(blob) : reject()), "image/png")));
+  navigator.clipboard
+    .write([new ClipboardItem({ "image/png": png })])
+    .catch(() => editor.notify("Copied inside Apix; the system clipboard did not accept the image."));
   return true;
 }
 

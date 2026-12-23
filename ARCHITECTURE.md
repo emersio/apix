@@ -5,11 +5,12 @@ Apix is a Tauri 2 desktop image editor. It has two halves that ship together in 
 - **`src/`**, the TypeScript frontend, built by Vite. It owns the document, its layers and history, every tool,
   filter and adjustment, rendering, and reading and writing image files.
 - **`src-tauri/src/`**, the Rust core. It owns the on-device models (download, hash check, inference), the
-  connection to the generative provider and its API key, loading an image from a URL, and the file passed at launch.
+  connection to the generative provider and its API key, loading an image from a URL, and the files the
+  system opens with Apix.
 
 The webview reaches the core through the commands registered in `src-tauri/src/lib.rs`; `main.rs` only calls
 `apix_lib::run`. The capability file (`src-tauri/capabilities/default.json`) grants `core:default`, window destroy
-and set-fullscreen, the dialog plugin's open and save, and the fs plugin's read-file and write-file. The webview
+and set-fullscreen, printing, the dialog plugin's open and save, and the fs plugin's read-file and write-file. The webview
 opens and saves files itself, through those two plugins. `tauri.conf.json` sets no CSP (`"csp": null`). The window
 is built in `setup` with clipboard access enabled, and native drag and drop is off, so the page handles drops as
 DOM events.
@@ -26,7 +27,7 @@ flowchart LR
   end
   IO -->|"dialog + fs plugins"| FILES[("image and .ora files")]
   AI -->|invoke| C["lib.rs commands"]
-  IO -->|"invoke fetch_url · launch_*"| C
+  IO -->|"invoke fetch_url · opened_files"| C
   C --> M["models.rs"] --> HF["huggingface.co"]
   M --> MD[("app data/models/*.onnx")]
   C --> I["infer.rs · ort"] --> MD
@@ -43,7 +44,7 @@ flowchart LR
 | File | What it owns |
 |---|---|
 | `main.rs` | Calls `apix_lib::run`, and hides the console window in release builds on Windows. |
-| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window and the command list. It holds `launch_path` and `launch_bytes` (the first command-line argument, when it is a file), and `open_feedback`, `open_notices`, `open_privacy` and `open_terms`, which open four fixed apixeditor.com pages in the browser. |
+| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window, the command list, and on macOS the menu, whose Quit closes the window so the page asks about unsaved images. It holds `opened_files`, which hands the page the files Apix was opened with (the first command-line argument, or on macOS those Finder sends) after allowing the fs plugin to read them, and `open_feedback`, `open_notices`, `open_privacy` and `open_terms`, which open four fixed apixeditor.com pages in the browser. |
 | `models.rs` | The four downloadable models (`mask-standard`, `mask-hq`, `upscale-x2`, `upscale-x4`), each with a Hugging Face URL pinned to a commit, a size and a SHA-256. Status, download into `models/` under the app data folder, and removal. |
 | `infer.rs` | ONNX Runtime through `ort`: one environment, with DirectML on Windows and CoreML on macOS, and one cached session per model. `segment` and `upscale` take raw RGBA bodies and return raw bytes. |
 | `provider.rs` | The generative provider: `ai_key_set`, `ai_key_clear`, `ai_key_state`, the key's storage, and `ai_edit`, which posts a multipart request to `{base URL}/images/edits`. |
@@ -53,7 +54,7 @@ flowchart LR
 
 | File | What it owns |
 |---|---|
-| `main.ts` | The entry point. It creates the `Editor`, the `OpRunner` and the 26 tools of the toolbar (free transform and free distort are two more, started from the Edit menu), mounts the UI, routes pointer, wheel, key, paste and drop events, marks a stroke or pan in progress so tabs cannot switch during it, and asks about every unsaved tab before the window closes. |
+| `main.ts` | The entry point. It creates the `Editor`, the `OpRunner` and the 26 tools of the toolbar (free transform and free distort are two more, started from the Edit menu), mounts the UI, routes pointer, wheel, key, paste and drop events, opens the files the system hands over, marks a stroke or pan in progress so tabs cannot switch during it, and asks about every unsaved tab before the window closes. |
 | `editor.ts` | `Editor`: the open tabs and the active one, the active tab's `Doc`, `History` and view as live fields, the active tool, the colors, the live `preview`, and change, render and tab listeners. A `Tab` keeps its own document, history, view, saved position and mask target; switching copies the live fields out to the old tab and in from the new one. `isDirty` compares a tab's current command with the one last saved; a duplicate never matches. `deliver` runs a late result on the history of the tab it started in. |
 | `doc.ts` | The data model. A `Layer` has a canvas, an optional mask canvas, an offset, opacity, visibility, one of 16 blend modes and optional vector content. Also frames (size plus layer offsets) and canvas helpers. |
 | `history.ts`, `commands.ts` | `History`, a linear stack of `Command`s (`label`, `undo`, `redo`) capped at 100 entries, which remembers the last entry it dropped so an edited document never reads as unchanged, and the command builders: pixel edits (before and after `ImageData` for a rect), layer add, delete, reorder, move and properties, frame, selection and canvas changes, and `compound`. A selection is kept run-length encoded in its command. |
@@ -63,7 +64,8 @@ flowchart LR
 | `vector.ts` | Text, shape and frame layers: their content, layout and `renderVector`. |
 | `retouch.ts`, `inpaint.ts`, `inpaintWorker.ts`, `cutout.ts` | Heal, liquify and disperse math; a multi-scale PatchMatch fill, run in a worker of its own per call; and the cutout tool's mask math. |
 | `actions.ts` | Every menu action with its shortcut and enabled test, and the menus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
-| `io.ts` | Open (one tab per file), open as layer, open a URL, save behind a progress dialog, quick PNG export, print, picking a `.cube` LUT, the launch file, and closing tabs after asking about each unsaved one. |
+| `keys.ts` | How shortcuts are named: as written on Windows and Linux, and as ⌘, ⌥, ⇧ and ⌃ on a Mac. |
+| `io.ts` | Open (one tab per file), open as layer, open a URL, save behind a progress dialog, quick PNG export, print, picking a `.cube` LUT, the files the system opened with Apix, and closing tabs after asking about each unsaved one. |
 | `clone.ts` | Copies of a layer and of a whole document, sharing no canvas with the original, for Duplicate and for dragging a layer to another tab. |
 | `project.ts`, `ora.ts`, `zip.ts`, `pdf.ts` | Save formats: the OpenRaster project, its `stack.xml`, a zip writer (stored entries) and reader (stored and deflated), and a one-image PDF. |
 | `ai.ts`, `aiFeatures.ts`, `aiGeometry.ts` | The webview side of the AI commands (model status and download, `subjectMask`, `upscaleCanvas`, `generativeEdit`, provider settings in `localStorage`), the features built on them, and their sizing math. |
@@ -86,7 +88,8 @@ flowchart LR
 | `tools/check-permissions.mjs` | Checks that every Tauri plugin and window API the page imports runs only commands the capabilities allow. It reads `src-tauri/gen/schemas`, so it runs after a build. |
 | `tools/notices.mjs`, `tools/notices-extra.mjs`, `tools/check-notices.mjs`, `src-tauri/about.toml` | `THIRD_PARTY_NOTICES.txt`: generated with cargo-about from `Cargo.lock` and from the shipped packages in `package-lock.json`, plus the WebView2 loader, the Rust standard library, and ONNX Runtime with protobuf's utf8_range, DirectX-Headers and DirectML. The check fails when either lockfile holds a library it neither credits nor lists as not built. |
 | `.github/workflows/ci.yml` | On every pull request: the page build, `cargo fmt --check`, `cargo test` and the three checks on Linux, `cargo test` on Windows, and the typecheck and `npm test` in a job of their own. |
-| `.github/workflows/release.yml` | On `v*` tags: checks the tag against `package.json`, builds the Windows exe and packages it as an MSIX (kept as a run artifact), and creates the GitHub Release with the Flatpak bundle from the successful `flatpak.yml` pull request run that built the same tree. It then starts `publish.yml` in the repository named by `PACKAGES_REPO`. |
+| `.github/workflows/macos.yml` | On release pull requests, which add a `<release>` entry to the Flatpak metainfo, and when started by hand: `cargo test` on macOS, and a build of the app that checks its architecture, minimum macOS version and icon. |
+| `.github/workflows/release.yml` | On `v*` tags: checks the tag against `package.json`, builds the Windows exe and packages it as an MSIX (kept as a run artifact), builds the Apple Silicon app on macOS (signed ad hoc on Linux with rcodesign, then checked, installed through its Homebrew cask and opened on macOS), and creates the GitHub Release with the Flatpak bundle from the successful `flatpak.yml` pull request run that built the same tree. It then starts `publish.yml` in the repository named by `PACKAGES_REPO`. A job of its own adds the macOS zip once the checks on macOS pass, then starts `bump.yml` in `emersio/homebrew-tap`, which points the Homebrew cask at it. |
 | `.github/workflows/flatpak.yml` | On pull requests that touch the packaging or the dependencies: checks that the metainfo has an entry for the version, generates the offline sources, and lints and builds the bundle in Flathub's CI image. |
 | `tools/package-msix.ps1`, `Package.appxmanifest`, `Assets/` | Microsoft Store packaging: an unsigned MSIX from the release build. `tauri.windows.conf.json` turns off Tauri's own bundling on Windows. |
 | `flatpak/`, `tools/flatpak-cargo-sources.sh`, `tools/flatpak-node-sources.sh` | The Flatpak: its manifest (GNOME runtime; Wayland with X11 fallback, the GPU and the network), desktop file, metainfo and lint exceptions, and the scripts that list every crate and npm package as a source for the offline build. ONNX Runtime comes from an archive pinned by hash. The app identifier is `com.apixeditor`, and the Flatpak ID `com.apixeditor.apix`. |
@@ -137,8 +140,9 @@ These go from the core to the webview. `tools/check-contract.mjs` checks that ev
 |---|---|---|
 | `model-progress` | `models::model_download` | `{ id, received, total }`, about every MiB and at the end. |
 | `upscale-progress` | `infer::upscale` | `{ done, total }` tiles. |
+| `open-files` | `lib.rs`, on macOS, when Finder opens images with Apix (`RunEvent::Opened`) | None. The page then takes the waiting paths with `opened_files`. |
 
-`ai.ts` listens to each only for the length of its call. The page also uses the window's close request to ask
+`ai.ts` listens to the first two only for the length of its call, and `main.ts` to `open-files` throughout. The page also uses the window's close request to ask
 about every unsaved tab.
 
 ## On-device and generative AI

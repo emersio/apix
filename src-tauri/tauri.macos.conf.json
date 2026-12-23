@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "fileAssociations": [
+      { "ext": ["ora"], "name": "OpenRaster image", "role": "Editor" },
+      { "ext": ["png"], "name": "PNG image", "role": "Editor", "rank": "Alternate" },
+      { "ext": ["jpg", "jpeg"], "name": "JPEG image", "role": "Editor", "rank": "Alternate" },
+      { "ext": ["webp"], "name": "WebP image", "role": "Editor", "rank": "Alternate" }
+    ],
+    "macOS": { "minimumSystemVersion": "14.0" }
+  }
+}
