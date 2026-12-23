@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <title>Apix: layers, filters and AI in one free image editor</title>
-<meta name="description" content="Apix is a free, open-source image editor for Windows and Linux, with layers, masks, 26 tools, 21 adjustments, 37 filters and AI that runs on your own computer: select subject, cutout, extract layers and super scale.">
+<meta name="description" content="Apix is a free, open-source image editor for Windows, macOS and Linux, with layers, masks, 26 tools, 21 adjustments, 37 filters and AI that runs on your own computer: select subject, cutout, extract layers and super scale.">
 <link rel="canonical" href="https://apixeditor.com/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="Apix">
 <meta property="og:url" content="https://apixeditor.com/">
 <meta property="og:title" content="Apix: layers, filters and AI in one free image editor">
-<meta property="og:description" content="A free, open-source image editor for Windows and Linux. Layers, masks, 37 filters, and AI for selecting, cutting out and upscaling that runs on your own computer.">
+<meta property="og:description" content="A free, open-source image editor for Windows, macOS and Linux. Layers, masks, 37 filters, and AI for selecting, cutting out and upscaling that runs on your own computer.">
 <meta property="og:image" content="https://apixeditor.com/brand/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,7 +25,7 @@
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Apix: layers, filters and AI in one free image editor">
-<meta name="twitter:description" content="A free, open-source image editor for Windows and Linux. Layers, masks, 37 filters, and AI for selecting, cutting out and upscaling that runs on your own computer.">
+<meta name="twitter:description" content="A free, open-source image editor for Windows, macOS and Linux. Layers, masks, 37 filters, and AI for selecting, cutting out and upscaling that runs on your own computer.">
 <meta name="twitter:image" content="https://apixeditor.com/brand/og-image.png">
 <meta name="twitter:image:alt" content="Apix card: the app icon and the line 'Layers, filters and AI, in one free image editor', beside the Apix window with a layered landscape open.">
 
@@ -41,7 +41,7 @@
   "name": "Apix",
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Image editor",
-  "operatingSystem": "Windows 10, Windows 11, Linux",
+  "operatingSystem": "Windows 10, Windows 11, macOS 14 or later, Linux",
   "url": "https://apixeditor.com/",
   "downloadUrl": "https://apps.microsoft.com/detail/9NRCSG04R2SC",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -114,15 +114,30 @@
   .ai .tag { display: inline-block; font: 600 11.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
   .ai .remote .tag { color: var(--remote); }
 
-  .dl { margin: 120px 0 0; background: var(--dl-bg); color: var(--dl-ink); border: 1px solid var(--rule); border-radius: 22px; padding: 64px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: end; scroll-margin-top: 20px; }
+  .dl { margin: 120px 0 0; background: var(--dl-bg); color: var(--dl-ink); border: 1px solid var(--rule); border-radius: 22px; padding: 56px; scroll-margin-top: 20px; }
   .dl h2 { color: var(--dl-ink); margin: 0; }
   .dl p { color: var(--dl-muted); margin: 14px 0 0; }
-  .dl .btns { display: grid; gap: 12px; }
-  .dl .btn { justify-content: space-between; background: var(--dl-btn); color: var(--dl-btn-ink); height: 58px; border-radius: 14px; }
-  .dl .btn small { opacity: 0.65; font-weight: 500; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; margin-top: 40px; }
+  .card { display: flex; flex-direction: column; align-items: flex-start; }
+  .card + .card { border-left: 1px solid color-mix(in srgb, var(--dl-ink) 16%, transparent); padding-left: 30px; }
+  .card h3 { font: 500 24px/1.15 var(--serif); letter-spacing: -0.3px; margin: 0; }
+  .card p { font-size: 15.5px; margin: 8px 0 18px; }
+  .cmd { display: flex; align-items: center; align-self: stretch; background: color-mix(in srgb, var(--dl-ink) 9%, transparent); border-radius: 10px; margin-bottom: 18px; }
+  .cmd code { flex: 1; min-width: 0; padding: 11px 0 11px 14px; font-size: 13px; line-height: 1.5; white-space: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); user-select: all; }
+  .cmd code::after { content: ""; padding-right: 24px; }
+  .cmd button { flex: none; width: 42px; height: 42px; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+  .cmd svg { display: block; width: 18px; height: 18px; }
+  .cmd .done, .cmd .copied .idle { display: none; }
+  .cmd .copied .done { display: block; }
+  .card .btn { margin-top: auto; background: var(--dl-btn); color: var(--dl-btn-ink); }
 
+  @media (max-width: 1040px) {
+    .cards { grid-template-columns: minmax(0, 1fr); }
+    .card + .card { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--dl-ink) 16%, transparent); padding: 30px 0 0; }
+    .cmd { align-self: flex-start; max-width: 100%; }
+  }
   @media (max-width: 920px) {
-    .dl { grid-template-columns: 1fr; padding: 36px; }
+    .dl { padding: 36px; }
     .band { grid-template-columns: 1fr 1fr; }
     .band div:nth-child(3) { border-left: 0; }
     .band div:nth-child(n+3) { border-top: 1px solid var(--rule); }
@@ -160,7 +175,7 @@
 
   <main id="main">
     <section class="hero" aria-labelledby="hero-h">
-      <p class="kicker">Image editor · Windows and Linux</p>
+      <p class="kicker">Image editor · Windows, macOS and Linux</p>
       <h1 id="hero-h">Layers, filters and <em>AI</em>, <br>in one free image editor</h1>
       <p class="lead">Select a subject in one click, cut it out, split a photo into layers or upscale it 8×, with AI
         models that run on your own computer. Around them, everything you expect from a photo editor: layers,
@@ -169,7 +184,7 @@
         <a class="btn btn-solid" href="#get">Download Apix</a>
         <a class="btn btn-line" href="https://github.com/emersio/apix" rel="noopener">Source on GitHub</a>
       </div>
-      <p class="note">Free and open source (GPL-3.0), for Windows 10/11 and Linux</p>
+      <p class="note">Free and open source (GPL-3.0), for Windows 10/11, macOS and Linux</p>
       <figure class="shot">
         <picture>
           <source srcset="screenshots/apix-dark.png" media="(prefers-color-scheme: dark)">
@@ -236,14 +251,40 @@
     </section>
 
     <section class="dl" id="get" aria-labelledby="get-h">
-      <div>
-        <h2 id="get-h">Get Apix.</h2>
-        <p>The Microsoft Store and Flatpak install it and keep it up to date.</p>
+      <h2 id="get-h">Get Apix.</h2>
+      <p>The Microsoft Store, Flatpak and Homebrew install it and keep it up to date.</p>
+      <div class="cards">
+        <div class="card">
+          <h3>Windows</h3>
+          <p>Windows 10 or 11, 64-bit.</p>
+          <a class="btn" href="https://apps.microsoft.com/detail/9NRCSG04R2SC" rel="noopener">Microsoft Store</a>
+        </div>
+        <div class="card">
+          <h3>Linux</h3>
+          <p>64-bit (x86_64).</p>
+          <div class="cmd">
+            <code tabindex="0">flatpak install --user https://emersio.github.io/packages/flatpak/apix.flatpakref</code>
+            <button type="button" aria-label="Copy the Linux command" title="Copy" hidden>
+              <svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            </button>
+          </div>
+          <a class="btn" href="https://emersio.github.io/packages/flatpak/apix.flatpakref" rel="noopener">Download Flatpak</a>
+        </div>
+        <div class="card">
+          <h3>macOS</h3>
+          <p>macOS 14 or later, Apple Silicon.</p>
+          <div class="cmd">
+            <code tabindex="0">brew install --cask emersio/tap/apix</code>
+            <button type="button" aria-label="Copy the macOS command" title="Copy" hidden>
+              <svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            </button>
+          </div>
+          <a class="btn" href="https://brew.sh" rel="noopener">Get Homebrew</a>
+        </div>
       </div>
-      <div class="btns">
-        <a class="btn" href="https://apps.microsoft.com/detail/9NRCSG04R2SC" rel="noopener">Microsoft Store <small>Windows 10/11</small></a>
-        <a class="btn" href="https://emersio.github.io/packages/flatpak/apix.flatpakref" rel="noopener">Flatpak <small>Linux</small></a>
-      </div>
+      <span class="sr-only" id="copy-status" role="status"></span>
     </section>
   </main>
 
@@ -266,6 +307,21 @@
     var flat = stage.classList.toggle('flat');
     toggle.textContent = flat ? 'Explode' : 'Flatten';
     toggle.setAttribute('aria-pressed', flat);
+  });
+  var status = document.getElementById('copy-status');
+  document.querySelectorAll('.cmd').forEach(function (box) {
+    var command = box.querySelector('code');
+    var copy = box.querySelector('button');
+    copy.hidden = !navigator.clipboard;
+    copy.addEventListener('click', function () {
+      navigator.clipboard.writeText(command.textContent).then(function () {
+        copy.classList.add('copied');
+        status.textContent = 'Command copied.';
+        setTimeout(function () { copy.classList.remove('copied'); }, 1600);
+      }, function () {
+        getSelection().selectAllChildren(command);
+      });
+    });
   });
 </script>
 </body>

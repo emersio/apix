@@ -68,6 +68,12 @@
   </supports>
 
   <releases>
+    <release version="1.2.0" date="2026-12-23">
+      <description>
+        <p>Apix now runs on Macs with Apple Silicon, on macOS 14 or later, installed with Homebrew. This is its first Mac version, so please report anything that looks or works wrong.</p>
+        <p>Updated libraries.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-19">
       <description>
         <p>Images open in tabs, each with its own layers, history and view. Open several at once, switch with Ctrl+Tab and Ctrl+Shift+Tab, drag tabs to reorder them, and drag a layer onto another tab to copy it there. Images dropped on the tab strip open in new tabs, and File › Close all closes every tab, asking about each one with unsaved changes.</p>

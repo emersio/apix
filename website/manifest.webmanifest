@@ -1,7 +1,7 @@
 {
   "name": "Apix",
   "short_name": "Apix",
-  "description": "A free, open-source image editor with layers, filters and on-device AI, for Windows and Linux.",
+  "description": "A free, open-source image editor with layers, filters and on-device AI, for Windows, macOS and Linux.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

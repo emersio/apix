@@ -1,6 +1,6 @@
 # Apix
 
-Apix is a free image editor for Windows and Linux, with layers, filters and AI that runs on your own computer.
+Apix is a free image editor for Windows, macOS and Linux, with layers, filters and AI that runs on your own computer.
 
 <picture>
   <source srcset="website/screenshots/apix-dark.png" media="(prefers-color-scheme: dark)">
@@ -11,6 +11,11 @@ Apix is a free image editor for Windows and Linux, with layers, filters and AI t
 - On Linux, install it with Flatpak:
 
       flatpak install --user https://emersio.github.io/packages/flatpak/apix.flatpakref
+
+- On a Mac with Apple Silicon and macOS 14 or later, install it with [Homebrew](https://brew.sh). The app isn't
+  notarized by Apple, so the cask clears the flag that would make macOS block it:
+
+      brew install --cask emersio/tap/apix
 
 ## What it does
 
