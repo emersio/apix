@@ -100,7 +100,7 @@ describe("disperse", () => {
     const img = createImg(40, 20);
     for (let y = 5; y < 15; y++) for (let x = 2; x < 12; x++) img.data.set([0, 0, 255, 255], (y * 40 + x) * 4);
     const mask = holeMask(40, 20, 2, 5, 12, 15);
-    const opts = { angle: 0, distance: 20, size: 2, amount: 100 };
+    const opts = { angle: 0, distance: 20, size: 2, amount: 100, shape: "square" as const, spread: 0, shrink: false, hollow: false };
     const a = disperse(img, mask, opts);
     const b = disperse(img, mask, opts);
     expect(Array.from(a.data)).toEqual(Array.from(b.data));

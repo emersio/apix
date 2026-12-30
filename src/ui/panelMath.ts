@@ -15,8 +15,8 @@ const STEP_ICONS: [RegExp, string][] = [
   [/link layers/i, icons.link],
   [/layer|merge|flatten|paste|blend|add image/i, icons.layers],
   [/text|font|bold|italic|underline|caps|letter|line height/i, icons.text],
-  [/shape|corner|star|line|outline|shadow/i, icons.shape],
   [/frame|fit/i, icons.frame],
+  [/shape|curve|corner|star|line|outline|shadow/i, icons.shape],
   [/crop|canvas|image|scale|expand|rotate|flip|trim/i, icons.crop],
 ];
 

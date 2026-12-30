@@ -4,8 +4,8 @@ import type { Editor } from "../editor";
 import { keyLabel } from "../keys";
 import { button, el, twoTone } from "../ui/controls";
 import { icons } from "../ui/icons";
-import { defaultsTarget, layerTarget, textControls } from "../ui/vectorControls";
-import { applyState, changeVector, defaultStyles, rendered, renderVector, stateOf, type TextContent, type Vector, type VectorState } from "../vector";
+import { defaultsTarget, layerTarget, objectActions, textControls } from "../ui/vectorControls";
+import { applyState, changeVector, defaultStyles, newBend, newWarp, rendered, renderVector, stateOf, type TextContent, type Vector, type VectorState } from "../vector";
 import { toScreen } from "../view";
 import type { Tool, ToolEvent } from "./tool";
 
@@ -26,8 +26,9 @@ export const newText = (): TextVector => ({
   align: "left",
   lineHeight: 1.2,
   letterSpacing: 0,
-  curve: 0,
-  background: { on: false, color: "#000000", padding: 16 },
+  bend: newBend(),
+  warp: newWarp(),
+  background: { on: false, color: "#000000", padding: 16, type: "full", punch: false },
   w: 600,
   h: 0,
   rotation: 0,
@@ -128,7 +129,7 @@ export function textTool(editor: Editor): Tool {
     const doc = editor.doc;
     if (!doc) return;
     if (editing) finish();
-    addText({ ...defaults.value, text: PLACEHOLDER, align: "center" }, (c) => ({ x: (doc.width - c.width) / 2, y: (doc.height - c.height) / 2 }));
+    addText({ ...defaults.value, text: PLACEHOLDER, align: "center", w: Math.max(80, Math.min(defaults.value.w, Math.round(doc.width * 0.84))) }, (c) => ({ x: (doc.width - c.width) / 2, y: (doc.height - c.height) / 2 }));
   }
 
   return {
@@ -163,11 +164,8 @@ export function textTool(editor: Editor): Tool {
 
     options() {
       const layer = activeText();
-      const controls = layer ? textControls(layerTarget(editor, layer)) : textControls(defaultsTarget(defaults));
-      const lead = layer
-        ? button("Edit text", () => startEdit(layer, false))
-        : button("Add text", addCentered);
-      return el("div", { class: "options" }, lead, ...controls);
+      if (!layer) return el("div", { class: "options" }, button("Add text", addCentered), ...textControls(defaultsTarget(defaults)));
+      return el("div", { class: "options" }, button("Edit", () => startEdit(layer, false)), ...textControls(layerTarget(editor, layer)), objectActions(editor, "Add text", addCentered));
     },
   };
 }

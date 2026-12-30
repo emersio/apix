@@ -1354,10 +1354,6 @@ body.no-panels #panels {
   justify-content: space-between;
 }
 
-.popover .field:has(> input[type="checkbox"]) {
-  justify-content: flex-start;
-}
-
 .tool-settings {
   min-width: 260px;
   gap: 12px;
@@ -3075,4 +3071,133 @@ button.preset {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.45;
+}
+
+.mask-glyph {
+  display: block;
+  background: currentColor;
+  mask-size: 100% 100%;
+}
+
+.option-content button.shape-open {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 30px;
+  padding: 0;
+  color: var(--text);
+}
+
+.shape-grid {
+  grid-template-columns: repeat(6, 44px);
+  gap: 4px;
+  max-height: 290px;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.popover > button.shape-tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.popover > button.shape-tile:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.popover > button.shape-tile.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.popover .segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.popover .particle-choice {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.popover .glyphs .seg {
+  width: auto;
+}
+
+.popover .field:has(> input[type="checkbox"]) {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.popover {
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+}
+
+.style-section {
+  display: grid;
+}
+
+.section-head {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.section-body:not(:empty) {
+  display: grid;
+  gap: 10px;
+  padding: 12px 2px 8px;
+}
+
+.option-content button.font-open {
+  width: 150px;
+  height: 28px;
+  overflow: hidden;
+  padding: 0 10px;
+  border-color: var(--line);
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-picker {
+  width: 260px;
+}
+
+.font-rows {
+  display: grid;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.font-row {
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 17px;
+  text-align: left;
+}
+
+.font-row:hover {
+  background: var(--hover);
+}
+
+.font-row.active {
+  background: var(--accent);
+  color: var(--accent-ink);
 }

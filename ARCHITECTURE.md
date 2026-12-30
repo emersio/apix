@@ -63,8 +63,9 @@ flowchart LR
 | `picked.ts`, `box.ts`, `arrange.ts`, `origin.ts`, `snap.ts` | Arranging layers: which layers are picked, linked or under a point; the transform box; rendering a layer into a new box; the pixels a transformed layer came from, so repeated transforms do not lose detail until the layer is edited; and snapping with its guides. |
 | `magnetic.ts` | The magnetic lasso: finds the edge near the pointer and the cheapest path along it. |
 | `selection.ts`, `transform.ts`, `geometry.ts`, `view.ts` | Selection masks (combine modes, magic wand, soft and hard edges, marching-ant edges, run-length encoding), mask geometry, the distance transform and homographies, rects, and view math. |
-| `vector.ts` | Text, shape and frame layers: their content, layout and `renderVector`. |
+| `vector.ts`, `textEffects.ts`, `shapes.ts` | Text, shape and frame layers: their content, layout and `renderVector`, and `upgradeVector`, which fills in the fields a project from an older version lacks; curved text, rings and warps; and the library of drawn shapes. |
 | `retouch.ts`, `inpaint.ts`, `inpaintWorker.ts`, `cutout.ts` | Heal, liquify and disperse math; a multi-scale PatchMatch fill, run in a worker of its own per call; and the cutout tool's mask math. |
+| `focus.ts`, `particles.ts` | How sharp each point stays in the Focus tool, and the eight particle shapes that disperse, shaped blur and bokeh lights share. |
 | `brush.ts`, `color.ts`, `gradient.ts` | The brush every painting and retouching tool shares (size, softness, step, angle, roundness, hard tip), with its stamp, dab spacing, mirroring and scatter; HSB, hex and matching colors; and gradient stops, presets and fills for text and shapes. |
 | `actions.ts` | Every menu action with its shortcuts and enabled test, and the menus and their submenus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
 | `keys.ts` | How shortcuts are named (as written on Windows and Linux, and as ⌘, ⌥, ⇧ and ⌃ on a Mac), which action a key runs when several share it (the first one enabled), and the brush size keys. |
@@ -84,7 +85,7 @@ flowchart LR
 | `ui/opDialog.ts`, `ui/paramControls.ts`, `ui/curveEditor.ts`, `ui/levelsEditor.ts`, `ui/effectGallery.ts` | The dialog for an op, with Compare, Preview and Reset, and controls built from its params: the curve and levels editors with their histograms, and the effect tiles, drawn from the image itself. |
 | `ui/aiDialogs.ts`, `ui/preferences.ts`, `prefs.ts` | The AI dialogs, with one prompt dialog for a selection or the whole image, and Smart resize with its preview; Preferences in three tabs: editor, theme, and AI (the provider's base URL, model and key, and downloading and removing models); and the editor preferences, kept in `localStorage`. |
 | `ui/brushPicker.ts`, `ui/colorPicker.ts`, `ui/gradientEditor.ts`, `ui/fillPicker.ts` | The brush pop-out, the color dialog and the swatches that open it, the gradient ramp with its presets, and the color-or-gradient dialog for text and shapes. Recent colors are kept in `localStorage`. |
-| Other `ui/*.ts` | New document, URL and drop dialogs, save options and the unsaved prompt, size dialogs, fill and stroke dialogs, shortcuts, license, vector controls, and shared controls and icons. |
+| Other `ui/*.ts` | New document, URL and drop dialogs, save options and the unsaved prompt, size dialogs, fill and stroke dialogs, shortcuts, license, vector controls with the font and shape pickers, and shared controls and icons. |
 
 ### Around them
 

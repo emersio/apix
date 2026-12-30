@@ -49,7 +49,7 @@ export function canvasMenu(editor: Editor, actions: Actions, at: { left: number;
       });
       const fit = layer.vector.fit === "cover" ? change("Fit image inside frame", { fit: "contain" }) : change("Fill frame with image", { fit: "cover" });
       own.push({ label: layer.vector.image ? "Change image" : "Set image", run: () => tool("frame").edit!(layer) });
-      if (layer.vector.image) own.push(fit, change("Remove image", { image: null }));
+      if (layer.vector.image) own.push({ label: "Position image", run: () => editor.setTool(tool("frame")) }, fit, change("Remove image", { image: null }));
     }
     if (layer.vector) own.push(named(actions.rasterize, "Rasterize"));
     if (layer.mask) own.push(actions.applyMask, named(actions.removeMask, "Delete mask"));

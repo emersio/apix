@@ -137,6 +137,23 @@ export function popup(opener: HTMLButtonElement, content: () => HTMLElement[], c
   });
 }
 
+export function section(label: string, get: () => boolean, set: (on: boolean) => void, body: (redraw: () => void) => HTMLElement[]) {
+  const content = el("div", { class: "section-body" });
+  const box = el("section", { class: "style-section" });
+  const redraw = () => {
+    box.classList.toggle("open", get());
+    content.replaceChildren(...(get() ? body(redraw) : []));
+  };
+  const head = checkbox(label, get, (on) => {
+    set(on);
+    redraw();
+  });
+  head.classList.add("section-head");
+  box.append(head, content);
+  redraw();
+  return box;
+}
+
 export function popover(label: string, content: () => HTMLElement[]) {
   const b = el("button", { type: "button", class: "popover-btn" }, label, " ▾");
   popup(b, content);

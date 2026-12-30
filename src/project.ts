@@ -2,7 +2,7 @@ import { flatten } from "./compose";
 import { context, createCanvas, createDoc, newLayer, type Doc, type Layer } from "./doc";
 import { parseStack, stackXml, type OraLayer } from "./ora";
 import { imagePdf, zlib } from "./pdf";
-import type { Vector } from "./vector";
+import { upgradeVector, type Vector } from "./vector";
 import { unzip, zip, type ZipEntry } from "./zip";
 
 const THUMBNAIL = 256;
@@ -79,7 +79,7 @@ async function readVector(files: Map<string, Uint8Array>, path: string): Promise
   if (!bytes) throw new Error(`The project is missing ${path}.`);
   const v = JSON.parse(new TextDecoder().decode(bytes));
   if (v.kind === "frame") v.image = v.image ? await decodePng(files.get(v.image), v.image) : null;
-  return v as Vector;
+  return upgradeVector(v as Vector);
 }
 
 export async function openProject(bytes: Uint8Array, name: string): Promise<Doc> {

@@ -1,5 +1,6 @@
 import type { Rect } from "./geometry";
 import { cloneImg, mulberry32, sample, type Img } from "./ops/img";
+import { particleMask, type Particle } from "./particles";
 
 export function falloff(d: number, r: number, hardness: number) {
   if (d >= r) return 0;
@@ -208,7 +209,13 @@ export interface DisperseOptions {
   distance: number;
   size: number;
   amount: number;
+  shape: Particle;
+  spread: number;
+  shrink: boolean;
+  hollow: boolean;
 }
+
+const FAN = (50 * Math.PI) / 180;
 
 export function disperse(img: Img, mask: Uint8Array, o: DisperseOptions): Img {
   const { width: w, height: h, data: d } = img;
@@ -218,31 +225,54 @@ export function disperse(img: Img, mask: Uint8Array, o: DisperseOptions): Img {
   const a = (o.angle * Math.PI) / 180;
   const ux = Math.cos(a), uy = Math.sin(a);
   const s = Math.max(1, Math.round(o.size));
-  const pieces: { x: number; y: number; dx: number; dy: number; alpha: number }[] = [];
-  for (let by = 0; by < h; by += s) {
-    for (let bx = 0; bx < w; bx += s) {
+  const cells: { x: number; y: number; along: number; across: number }[] = [];
+  for (let y = 0; y < h; y += s) {
+    for (let x = 0; x < w; x += s) {
       let any = false;
-      for (let y = by; y < Math.min(by + s, h) && !any; y++) for (let x = bx; x < Math.min(bx + s, w); x++) if (mask[y * w + x]) any = true;
-      if (!any || rnd() * 100 >= o.amount) continue;
-      const t = rnd() ** 0.8;
-      const jitter = (rnd() - 0.5) * s * 4;
-      pieces.push({ x: bx, y: by, dx: Math.round(ux * t * o.distance - uy * jitter), dy: Math.round(uy * t * o.distance + ux * jitter), alpha: 1 - 0.7 * t });
-      for (let y = by; y < Math.min(by + s, h); y++) {
-        for (let x = bx; x < Math.min(bx + s, w); x++) {
-          const i = y * w + x;
-          od[i * 4 + 3] = od[i * 4 + 3] * (1 - mask[i] / 255);
-        }
+      for (let py = y; py < Math.min(y + s, h) && !any; py++) for (let px = x; px < Math.min(x + s, w); px++) if (mask[py * w + px]) any = true;
+      if (any) cells.push({ x, y, along: x * ux + y * uy, across: y * ux - x * uy });
+    }
+  }
+  let [near, far, left, right] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const c of cells) {
+    near = Math.min(near, c.along);
+    far = Math.max(far, c.along);
+    left = Math.min(left, c.across);
+    right = Math.max(right, c.across);
+  }
+  const pieces: { x: number; y: number; cx: number; cy: number; size: number; alpha: number }[] = [];
+  for (const c of cells) {
+    if (rnd() * 100 >= o.amount) continue;
+    const front = far > near ? (c.along - near) / (far - near) : 1;
+    const t = rnd() ** 0.8 * (0.35 + 0.65 * front);
+    const side = c.across - (left + right) / 2;
+    const turn = o.spread > 0 ? (o.spread / 100) * FAN * ((right > left ? (2 * side) / (right - left) : 0) + (rnd() - 0.5) * 0.6) : 0;
+    const drift = (rnd() - 0.5) * s * 4 + (o.spread < 0 ? (side * o.spread * t) / 100 : 0);
+    const forward = Math.cos(turn) * t * o.distance;
+    const sideways = Math.sin(turn) * t * o.distance + drift;
+    const size = o.shrink ? Math.max(1, Math.round(s * (1 - 0.75 * t))) : s;
+    pieces.push({ x: c.x, y: c.y, cx: c.x + s / 2 + ux * forward - uy * sideways, cy: c.y + s / 2 + uy * forward + ux * sideways, size, alpha: 1 - 0.7 * t });
+    for (let y = c.y; y < Math.min(c.y + s, h); y++) {
+      for (let x = c.x; x < Math.min(c.x + s, w); x++) {
+        const i = y * w + x;
+        od[i * 4 + 3] = od[i * 4 + 3] * (1 - mask[i] / 255);
       }
     }
   }
+  const stamps = new Map<number, Uint8Array>();
   for (const p of pieces) {
-    for (let y = p.y; y < Math.min(p.y + s, h); y++) {
-      for (let x = p.x; x < Math.min(p.x + s, w); x++) {
-        const tx = x + p.dx, ty = y + p.dy;
-        if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
-        const i = y * w + x;
+    const stamp = stamps.get(p.size) ?? particleMask(o.shape, p.size, o.hollow);
+    stamps.set(p.size, stamp);
+    const left = Math.round(p.cx - p.size / 2);
+    const top = Math.round(p.cy - p.size / 2);
+    for (let y = 0; y < p.size; y++) {
+      for (let x = 0; x < p.size; x++) {
+        const tx = left + x, ty = top + y;
+        const sx = p.x + Math.floor((x * s) / p.size), sy = p.y + Math.floor((y * s) / p.size);
+        if (tx < 0 || ty < 0 || tx >= w || ty >= h || sx >= w || sy >= h) continue;
+        const i = sy * w + sx;
         const j = ty * w + tx;
-        const sa = (d[i * 4 + 3] / 255) * (mask[i] / 255) * p.alpha;
+        const sa = (d[i * 4 + 3] / 255) * (mask[i] / 255) * (stamp[y * p.size + x] / 255) * p.alpha;
         if (!sa) continue;
         const da = od[j * 4 + 3] / 255;
         const oa = sa + da * (1 - sa);

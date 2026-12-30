@@ -189,7 +189,7 @@ describe("tabs", () => {
     const masked = newLayer("Masked", canvas(4, 4), 1, 2);
     Object.assign(masked, { mask: canvas(4, 4), opacity: 0.5, blend: "multiply", visible: false });
     const frame = newLayer("Frame", canvas(4, 4));
-    frame.vector = { kind: "frame", shape: "rect", image: canvas(2, 2), fit: "cover", w: 4, h: 4, rotation: 0, flipX: false, flipY: false, styles: { outline: { on: false, color: "#000", width: 1 }, shadow: { on: false, color: "#000", blur: 0, dx: 0, dy: 0 } } };
+    frame.vector = { kind: "frame", shape: "rect", path: "", zoom: 1, panX: 0, panY: 0, image: canvas(2, 2), fit: "cover", w: 4, h: 4, rotation: 0, flipX: false, flipY: false, styles: { outline: { on: false, color: "#000", width: 1, dx: 0, dy: 0, punch: false }, shadow: { on: false, color: "#000", blur: 0, dx: 0, dy: 0, opacity: 100 } } };
     source.layers.push(masked, frame);
     source.activeId = masked.id;
     const selected = new Uint8Array(16);

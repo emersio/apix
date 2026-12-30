@@ -3,7 +3,11 @@ import type { Editor } from "../editor";
 import { colorField } from "./colorPicker";
 import { fillField } from "./fillPicker";
 import { applyState, changeVector, FONTS, rendered, stateOf, type FrameContent, type ShapeContent, type Styles, type TextContent, type Vector, type VectorState } from "../vector";
-import { checkbox, el, popover, segmented, slider, toggle } from "./controls";
+import { deleteLayers, duplicate } from "../layers";
+import { offsetOf, polarOffset, type Bend, type BendType, type Warp } from "../textEffects";
+import { button, checkbox, el, icon, iconSegmented, popover, popup, section, segmented, slider, toggle } from "./controls";
+import { outlinePicker } from "./glyphs";
+import { icons } from "./icons";
 
 export interface Target<V extends Vector> {
   get(): V;
@@ -58,88 +62,147 @@ const now = <V extends Vector>(t: Target<V>, label: string, change: (v: V) => V)
 
 const field = (label: string, control: HTMLElement) => el("label", { class: "field" }, el("span", { class: "field-label" }, label), control);
 
-function select<T extends string>(options: [T, string][], get: () => T, set: (v: T) => void) {
-  const s = el("select");
-  for (const [v, label] of options) s.append(el("option", { value: v }, label));
-  s.value = get();
-  s.addEventListener("change", () => {
-    s.blur();
-    set(s.value as T);
-  });
-  return s;
+const slide = <V extends Vector>(t: Target<V>, label: string, step: string, min: number, max: number, get: () => number, change: (v: number) => (x: V) => V, unit = "", by = 1) =>
+  slider(label, min, max, get, (v) => t.live(change(v)), unit, by, () => t.commit(step)).el;
+
+function styleSections<V extends Vector>(t: Target<V>, text: boolean): HTMLElement[] {
+  const styles = () => t.get().styles;
+  const outline = (patch: Partial<Styles["outline"]>) => (v: V) => ({ ...v, styles: { ...v.styles, outline: { ...v.styles.outline, ...patch } } });
+  const shadow = (patch: Partial<Styles["shadow"]>) => (v: V) => ({ ...v, styles: { ...v.styles, shadow: { ...v.styles.shadow, ...patch } } });
+  const offset = (step: string, from: { dx: number; dy: number }, change: (patch: { dx: number; dy: number }) => (v: V) => V) => {
+    const at = polarOffset(from.dx, from.dy);
+    return [
+      slide(t, "Distance", step, 0, 142, () => Math.round(at.distance), (distance) => change(offsetOf((at.distance = distance), at.direction)), "px"),
+      slide(t, "Direction", step, 0, 360, () => Math.round(at.direction), (direction) => change(offsetOf(at.distance, (at.direction = direction))), "°"),
+    ];
+  };
+  return [
+    section("Outline", () => styles().outline.on, (on) => now(t, "Outline", outline({ on })), () => [
+      colorField("Color", () => styles().outline.color, (color) => t.live(outline({ color })), () => t.commit("Outline color"), () => t.cancel()),
+      ...(text ? [checkbox("Punch out", () => styles().outline.punch, (punch) => now(t, "Outline", outline({ punch })))] : []),
+      slide(t, "Size", "Outline size", 1, 100, () => styles().outline.width, (width) => outline({ width }), "px"),
+      ...(text ? offset("Outline offset", styles().outline, outline) : []),
+    ]),
+    section("Shadow", () => styles().shadow.on, (on) => now(t, "Shadow", shadow({ on })), () => [
+      colorField("Color", () => styles().shadow.color, (color) => t.live(shadow({ color })), () => t.commit("Shadow color"), () => t.cancel()),
+      slide(t, "Blur", "Shadow blur", 0, 100, () => styles().shadow.blur, (blur) => shadow({ blur }), "px"),
+      ...offset("Shadow offset", styles().shadow, shadow),
+      slide(t, "Opacity", "Shadow opacity", 0, 100, () => styles().shadow.opacity, (opacity) => shadow({ opacity }), "%"),
+    ]),
+  ];
 }
 
-export function styleControls<V extends Vector>(t: Target<V>): HTMLElement {
-  const styles = () => t.get().styles;
-  const setStyles = (change: (s: Styles) => Styles) => (v: V) => ({ ...v, styles: change(v.styles) });
-  const outline = (patch: Partial<Styles["outline"]>) => setStyles((s) => ({ ...s, outline: { ...s.outline, ...patch } }));
-  const shadow = (patch: Partial<Styles["shadow"]>) => setStyles((s) => ({ ...s, shadow: { ...s.shadow, ...patch } }));
+const styleControls = <V extends Vector>(t: Target<V>) => popover("Styles", () => styleSections(t, false));
+
+type TextVector = TextContent & Vector;
+
+function textStyles(t: Target<TextVector>) {
+  const v = () => t.get();
+  const bend = (patch: Partial<Bend>) => (x: TextVector) => ({ ...x, bend: { ...x.bend, ...patch } });
+  const warp = (patch: Partial<Warp>) => (x: TextVector) => ({ ...x, warp: { ...x.warp, ...patch } });
+  const back = (patch: Partial<TextContent["background"]>) => (x: TextVector) => ({ ...x, background: { ...x.background, ...patch } });
+  const warpSlide = (label: string, key: "edge" | "center" | "dx" | "dy") => slide(t, label, "Warp text", -100, 100, () => v().warp[key], (n) => warp({ [key]: n }));
   return popover("Styles", () => [
-    el("h3", {}, "Outline"),
-    checkbox("Show outline", () => styles().outline.on, (on) => now(t, "Outline", outline({ on }))),
-    colorField("Color", () => styles().outline.color, (color) => t.live(outline({ color })), () => t.commit("Outline color"), () => t.cancel()),
-    slider("Width", 1, 100, () => styles().outline.width, (width) => t.live(outline({ width })), "px", 1, () => t.commit("Outline width")).el,
-    el("h3", {}, "Shadow"),
-    checkbox("Show shadow", () => styles().shadow.on, (on) => now(t, "Shadow", shadow({ on }))),
-    colorField("Color", () => styles().shadow.color, (color) => t.live(shadow({ color })), () => t.commit("Shadow color"), () => t.cancel()),
-    slider("Blur", 0, 100, () => styles().shadow.blur, (blur) => t.live(shadow({ blur })), "px", 1, () => t.commit("Shadow blur")).el,
-    slider("Offset X", -100, 100, () => styles().shadow.dx, (dx) => t.live(shadow({ dx })), "px", 1, () => t.commit("Shadow offset")).el,
-    slider("Offset Y", -100, 100, () => styles().shadow.dy, (dy) => t.live(shadow({ dy })), "px", 1, () => t.commit("Shadow offset")).el,
+    section("Curve", () => v().bend.on, (on) => now(t, "Curve text", bend({ on })), (redraw) => [
+      segmented([["arc", "Arc"], ["circle", "Circle"], ["half", "Half"]] as [BendType, string][], () => v().bend.type, (type) => {
+        now(t, "Curve text", bend({ type }));
+        redraw();
+      }),
+      ...(v().bend.type === "arc"
+        ? [slide(t, "Amount", "Curve text", -100, 100, () => v().bend.amount, (amount) => bend({ amount }))]
+        : [checkbox("Spread", () => v().bend.spread, (spread) => now(t, "Curve text", bend({ spread }))), checkbox("Flip", () => v().bend.flip, (flip) => now(t, "Curve text", bend({ flip })))]),
+    ]),
+    section("Warp", () => v().warp.on, (on) => now(t, "Warp text", warp({ on })), () => [
+      iconSegmented([["upper", "Upper", icons.warpUpper], ["middle", "Middle", icons.warpMiddle], ["lower", "Lower", icons.warpLower]] as [Warp["mode"], string, string][], () => v().warp.mode, (mode) => now(t, "Warp text", warp({ mode }))),
+      segmented([["circular", "Circular"], ["angular", "Angular"]] as [Warp["shape"], string][], () => v().warp.shape, (shape) => now(t, "Warp text", warp({ shape }))),
+      warpSlide("Edge size", "edge"),
+      warpSlide("Center size", "center"),
+      warpSlide("Horizontal offset", "dx"),
+      warpSlide("Vertical offset", "dy"),
+    ]),
+    section("Background", () => v().background.on, (on) => now(t, "Text background", back({ on })), () => [
+      colorField("Color", () => v().background.color, (color) => t.live(back({ color })), () => t.commit("Text background"), () => t.cancel()),
+      checkbox("Punch out", () => v().background.punch, (punch) => now(t, "Text background", back({ punch }))),
+      slide(t, "Padding", "Text background", -100, 200, () => v().background.padding, (padding) => back({ padding }), "px"),
+      segmented([["full", "Full"], ["line", "Line"], ["word", "Word"]] as [TextContent["background"]["type"], string][], () => v().background.type, (type) => now(t, "Text background", back({ type }))),
+    ]),
+    ...styleSections(t, true),
   ]);
 }
 
-type TextVector = TextContent & Vector;
+function fontField(t: Target<TextVector>) {
+  const opener = el("button", { type: "button", class: "font-open", ariaLabel: "Font" }, t.get().font);
+  opener.style.fontFamily = `"${t.get().font}"`;
+  popup(
+    opener,
+    () => {
+      const search = el("input", { type: "text", placeholder: "Search", ariaLabel: "Search fonts", spellcheck: false });
+      const rows = FONTS.map((font) => {
+        const b = el("button", { type: "button", class: font === t.get().font ? "font-row active" : "font-row" }, font);
+        b.style.fontFamily = /^[a-z-]+$/.test(font) ? font : `"${font}"`;
+        b.addEventListener("click", () => {
+          now(t, "Font", (x) => ({ ...x, font }));
+          opener.textContent = font;
+          opener.style.fontFamily = b.style.fontFamily;
+          rows.forEach((r) => r.classList.toggle("active", r === b));
+        });
+        return b;
+      });
+      search.addEventListener("input", () => rows.forEach((r) => (r.hidden = !r.textContent!.toLowerCase().includes(search.value.trim().toLowerCase()))));
+      return [search, el("div", { class: "font-rows" }, ...rows)];
+    },
+    "popover font-picker",
+  );
+  return field("Font", opener);
+}
 
 export function textControls(t: Target<TextVector>): HTMLElement[] {
   const v = () => t.get();
   const set = (patch: Partial<TextContent>) => (x: TextVector) => ({ ...x, ...patch });
   const format = popover("Format", () => [
-    slider("Line height", 0.5, 3, () => v().lineHeight, (lineHeight) => t.live(set({ lineHeight })), "×", 0.05, () => t.commit("Line height")).el,
-    slider("Letter spacing", -20, 100, () => v().letterSpacing, (letterSpacing) => t.live(set({ letterSpacing })), "px", 1, () => t.commit("Letter spacing")).el,
-    slider("Box width", 20, 4000, () => Math.round(v().w), (w) => t.live((x) => ({ ...x, w })), "px", 1, () => t.commit("Text width")).el,
-    field("Align", segmented([["left", "Left"], ["center", "Center"], ["right", "Right"], ["justify", "Justify"]], () => v().align, (align) => now(t, "Align text", set({ align })))),
+    slide(t, "Line spacing", "Line height", 0.5, 3, () => v().lineHeight, (lineHeight) => set({ lineHeight }), "×", 0.05),
+    slide(t, "Letter spacing", "Letter spacing", -20, 100, () => v().letterSpacing, (letterSpacing) => set({ letterSpacing }), "px"),
+    slide(t, "Box width", "Text width", 20, 4000, () => Math.round(v().w), (w) => (x) => ({ ...x, w }), "px"),
+    segmented([["left", "Left"], ["center", "Center"], ["right", "Right"], ["justify", "Justify"]] as [TextContent["align"], string][], () => v().align, (align) => now(t, "Align text", set({ align }))),
     el(
       "div",
       { class: "segmented" },
-      toggle("B", "Bold", () => v().bold, (bold) => now(t, "Bold", set({ bold }))),
+      toggle("TT", "Uppercase", () => v().caps, (caps) => now(t, "All caps", set({ caps }))),
       toggle("I", "Italic", () => v().italic, (italic) => now(t, "Italic", set({ italic }))),
+      toggle("B", "Bold", () => v().bold, (bold) => now(t, "Bold", set({ bold }))),
       toggle("U", "Underline", () => v().underline, (underline) => now(t, "Underline", set({ underline }))),
-      toggle("TT", "All caps", () => v().caps, (caps) => now(t, "All caps", set({ caps }))),
     ),
   ]);
-  const extras = popover("Effects", () => [
-    slider("Curve", -100, 100, () => v().curve, (curve) => t.live(set({ curve })), "", 1, () => t.commit("Curve text")).el,
-    el("h3", {}, "Background"),
-    checkbox("Show background", () => v().background.on, (on) => now(t, "Text background", set({ background: { ...v().background, on } }))),
-    colorField("Color", () => v().background.color, (color) => t.live(set({ background: { ...v().background, color } })), () => t.commit("Text background"), () => t.cancel()),
-    slider("Padding", 0, 200, () => v().background.padding, (padding) => t.live(set({ background: { ...v().background, padding } })), "px", 1, () => t.commit("Text background")).el,
-  ]);
   return [
-    field("Font", select(FONTS.map((f) => [f, f] as [string, string]), () => v().font, (font) => now(t, "Font", set({ font })))),
-    slider("Size", 4, 1000, () => Math.round(v().size), (size) => t.live(set({ size })), "px", 1, () => t.commit("Font size")).el,
+    fontField(t),
     fillField("Fill", () => v().color, false, (color) => t.live(set({ color: color! })), () => t.commit("Text color"), () => t.cancel()),
+    slide(t, "Size", "Font size", 4, 1000, () => Math.round(v().size), (size) => set({ size }), "px"),
     format,
-    extras,
-    styleControls(t),
+    textStyles(t),
   ];
 }
 
 type ShapeVector = ShapeContent & Vector;
 
-export function shapeControls(t: Target<ShapeVector>): HTMLElement[] {
+export function shapeDetails(t: Target<ShapeVector>): HTMLElement[] {
   const v = () => t.get();
   const set = (patch: Partial<ShapeContent>) => (x: ShapeVector) => ({ ...x, ...patch });
-  const out: HTMLElement[] = [
-    fillField("Fill", () => v().fill, true, (fill) => t.live(set({ fill })), () => t.commit("Shape fill"), () => t.cancel()),
+  if (v().type === "rounded") return [slide(t, "Radius", "Corner radius", 0, 500, () => v().radius, (radius) => set({ radius }), "px")];
+  if (v().type === "line") return [slide(t, "Thickness", "Line thickness", 1, 200, () => Math.round(v().h), (h) => (x) => ({ ...x, h }), "px")];
+  if (v().type !== "star") return [];
+  return [
+    slide(t, "Points", "Star points", 3, 40, () => v().points, (points) => set({ points })),
+    slide(t, "Inner", "Star depth", 10, 100, () => Math.round(v().inner * 100), (p) => set({ inner: p / 100 }), "%"),
   ];
-  if (v().type === "rounded") out.push(slider("Radius", 0, 500, () => v().radius, (radius) => t.live(set({ radius })), "px", 1, () => t.commit("Corner radius")).el);
-  if (v().type === "star") {
-    out.push(slider("Points", 3, 40, () => v().points, (points) => t.live(set({ points })), "", 1, () => t.commit("Star points")).el);
-    out.push(slider("Inner", 10, 100, () => Math.round(v().inner * 100), (p) => t.live(set({ inner: p / 100 })), "%", 1, () => t.commit("Star depth")).el);
-  }
-  if (v().type === "line") out.push(slider("Thickness", 1, 200, () => Math.round(v().h), (h) => t.live((x) => ({ ...x, h })), "px", 1, () => t.commit("Line thickness")).el);
-  out.push(styleControls(t));
-  return out;
+}
+
+export const shapeFill = (t: Target<ShapeVector>) =>
+  fillField("Fill", () => t.get().fill, true, (fill) => t.live((x) => ({ ...x, fill })), () => t.commit("Shape fill"), () => t.cancel());
+
+export function shapeControls(t: Target<ShapeVector>): HTMLElement[] {
+  const v = () => t.get();
+  const picker = v().type === "path" ? [outlinePicker(false, () => ({ type: "path", path: v().path }), ({ path }) => now(t, "Shape type", (x) => ({ ...x, path })))] : [];
+  return [...picker, shapeFill(t), ...shapeDetails(t), styleControls(t)];
 }
 
 type FrameVector = FrameContent & Vector;
@@ -147,9 +210,19 @@ type FrameVector = FrameContent & Vector;
 export function frameControls(t: Target<FrameVector>, setImage: () => void): HTMLElement[] {
   const v = () => t.get();
   return [
-    el("button", { type: "button", onclick: setImage }, "Set image…"),
-    el("button", { type: "button", onclick: () => now(t, "Toggle fit", (x) => ({ ...x, fit: x.fit === "cover" ? "contain" : "cover" })) }, "Toggle fit"),
-    field("Shape", select([["rect", "Rectangle"], ["rounded", "Rounded"], ["ellipse", "Ellipse"], ["star", "Star"]], () => v().shape, (shape) => now(t, "Frame shape", (x) => ({ ...x, shape })))),
+    button("Set image", setImage),
+    button("Toggle fit", () => now(t, "Toggle fit", (x) => ({ ...x, fit: x.fit === "cover" ? "contain" : "cover" }))),
+    outlinePicker(true, () => ({ type: v().shape, path: v().path }), ({ type, path }) => now(t, "Frame shape", (x) => ({ ...x, shape: type, path }))),
+    ...(v().image ? [slide(t, "Zoom", "Zoom frame image", 100, 400, () => Math.round(v().zoom * 100), (p) => (x) => ({ ...x, zoom: p / 100 }), "%")] : []),
     styleControls(t),
   ];
+}
+
+export function objectActions(editor: Editor, label: string, add: () => void) {
+  const act = (title: string, svg: string, run: () => void) => {
+    const b = el("button", { type: "button", class: "icon-btn", title }, icon(svg));
+    b.addEventListener("click", run);
+    return b;
+  };
+  return el("span", { class: "acts" }, act(label, icons.plus, add), act("Duplicate layer", icons.duplicate, () => duplicate(editor)), act("Delete layer", icons.trash, () => deleteLayers(editor)));
 }

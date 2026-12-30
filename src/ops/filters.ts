@@ -9,17 +9,20 @@ import {
   fromPlanes,
   gaussPlane,
   hexToRgb,
+  hslToRgb,
   luma,
   lumaPlane,
   mixInto,
   mulberry32,
   pathBlur,
   remap,
+  rgbToHsl,
   sample,
   toPlanes,
   type Img,
 } from "./img";
 import { distanceTransform } from "../transform";
+import { insideParticle, PARTICLES, particleMask, type Particle } from "../particles";
 import { applyEffect } from "./effects";
 import { choice, color, range, select, toggle, when, type Op, type Params } from "./types";
 
@@ -1134,24 +1137,136 @@ const filterGroups: Op[][] = [
 
 export const filters: Op[] = filterGroups.flat();
 
+const KERNELS: [string, string][] = [["soft", "Soft"], ["circle", "Circle"], ["square", "Square"], ["hexagon", "Hexagon"], ["cross", "Cross"]];
+const KERNEL_LIMIT = 9;
+const LIGHT_DETAIL = 512;
+
+type Planes = ReturnType<typeof toPlanes>;
+
+function shapeBlur(pl: Planes, w: number, h: number, shape: Particle, radius: number) {
+  const step = Math.max(1, Math.ceil(radius / KERNEL_LIMIT));
+  const [cw, ch] = [Math.ceil(w / step), Math.ceil(h / step)];
+  const reach = Math.max(1, Math.round(radius / step));
+  const runs: [dy: number, from: number, to: number][] = [];
+  let area = 0;
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach + 1; dx++) {
+      const inside = dx <= reach && insideParticle(shape, dx / (reach + 0.5), dy / (reach + 0.5));
+      const last = runs[runs.length - 1];
+      const open = last && last[0] === dy && last[2] === dx - 1;
+      if (inside && open) last[2] = dx;
+      else if (inside) runs.push([dy, dx, dx]);
+      if (inside) area++;
+    }
+  }
+  const blurPlane = (plane: Float32Array) => {
+    const small = new Float32Array(cw * ch);
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        let [sum, n] = [0, 0];
+        for (let py = y * step; py < Math.min(h, (y + 1) * step); py++) for (let px = x * step; px < Math.min(w, (x + 1) * step); px++, n++) sum += plane[py * w + px];
+        small[y * cw + x] = sum / n;
+      }
+    }
+    const stride = cw + reach * 2 + 1;
+    const sums = new Float64Array(stride * ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < stride - 1; x++) sums[y * stride + x + 1] = sums[y * stride + x] + small[y * cw + Math.min(cw - 1, Math.max(0, x - reach))];
+    const soft = new Float32Array(cw * ch);
+    const line = new Float64Array(cw);
+    for (let y = 0; y < ch; y++) {
+      line.fill(0);
+      for (let r = 0; r < runs.length; r++) {
+        const row = Math.min(ch - 1, Math.max(0, y + runs[r][0])) * stride + reach;
+        const [from, to] = [row + runs[r][1], row + runs[r][2] + 1];
+        for (let x = 0; x < cw; x++) line[x] += sums[to + x] - sums[from + x];
+      }
+      for (let x = 0, i = y * cw; x < cw; x++) soft[i + x] = line[x] / area;
+    }
+    if (step === 1) return soft;
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const fy = Math.min(ch - 1, Math.max(0, (y + 0.5) / step - 0.5));
+      const [y0, y1] = [Math.floor(fy), Math.min(ch - 1, Math.floor(fy) + 1)];
+      for (let x = 0; x < w; x++) {
+        const fx = Math.min(cw - 1, Math.max(0, (x + 0.5) / step - 0.5));
+        const [x0, x1] = [Math.floor(fx), Math.min(cw - 1, Math.floor(fx) + 1)];
+        const [tx, ty] = [fx - x0, fy - y0];
+        out[y * w + x] = (soft[y0 * cw + x0] * (1 - tx) + soft[y0 * cw + x1] * tx) * (1 - ty) + (soft[y1 * cw + x0] * (1 - tx) + soft[y1 * cw + x1] * tx) * ty;
+      }
+    }
+    return out;
+  };
+  return { ...pl, r: blurPlane(pl.r), g: blurPlane(pl.g), b: blurPlane(pl.b), a: blurPlane(pl.a) };
+}
+
+function addLights(img: Img, p: Params) {
+  const { width: w, height: h, data: d } = img;
+  const rnd = mulberry32(29);
+  const largest = (Math.max(w, h) / 8) * (p.size / 50);
+  const stamp = particleMask(p.light, LIGHT_DETAIL, false);
+  for (let n = 0; n < p.quantity; n++) {
+    let [x, y, best] = [0, 0, -1];
+    for (let k = 0; k < 6; k++) {
+      const [tx, ty] = [Math.floor(rnd() * w), Math.floor(rnd() * h)];
+      const i = (ty * w + tx) * 4;
+      const light = luma(d[i], d[i + 1], d[i + 2]) * (d[i + 3] / 255);
+      if (light > best) [x, y, best] = [tx, ty, light];
+    }
+    const size = Math.max(3, Math.round(largest * (0.35 + 0.65 * rnd())));
+    const at = (y * w + x) * 4;
+    const [hue, saturation] = rgbToHsl(d[at], d[at + 1], d[at + 2]);
+    const turn = p.hue / 360 + (p.dual && n % 2 ? 0.5 : 0);
+    const tone = hslToRgb((((hue + turn) % 1) + 1) % 1, Math.max(0.45, saturation), 0.62);
+    const strength = (p.intensity / 100) * (0.25 + 0.4 * rnd());
+    const ratio = LIGHT_DETAIL / size;
+    for (let sy = 0; sy < size; sy++) {
+      const py = y - (size >> 1) + sy;
+      if (py < 0 || py >= h) continue;
+      const row = Math.floor((sy + 0.5) * ratio) * LIGHT_DETAIL;
+      for (let sx = 0; sx < size; sx++) {
+        const px = x - (size >> 1) + sx;
+        const cover = stamp[row + Math.floor((sx + 0.5) * ratio)];
+        if (!cover || px < 0 || px >= w) continue;
+        const i = (py * w + px) * 4;
+        for (let c = 0; c < 3; c++) d[i + c] = screen(d[i + c], (tone[c] * strength * cover) / 255);
+      }
+    }
+  }
+}
+
 export const lensBlur: Op = {
   id: "lens-blur",
   label: "Lens blur",
-  params: [range("radius", "Blur", 0, 100, 12, "px"), range("bokeh", "Bokeh", 0, 100, 30, "%")],
+  params: [
+    range("radius", "Blur", 0, 100, 12, "px"),
+    range("bokeh", "Bokeh", 0, 100, 30, "%"),
+    choice("kernel", "Blur shape", KERNELS),
+    toggle("lights", "Lights"),
+    choice("light", "Light shape", PARTICLES),
+    range("hue", "Color", -180, 180, 0, "°"),
+    range("size", "Size", 1, 100, 40),
+    range("quantity", "Quantity", 0, 100, 40),
+    range("intensity", "Intensity", 0, 100, 60, "%"),
+    toggle("dual", "Dual tone"),
+  ],
   run(img, p) {
-    if (p.radius <= 0) return img;
-    const pl = toPlanes(img);
-    const k = (p.bokeh / 100) * 4;
-    for (let i = 0; i < pl.r.length; i++) {
-      const a = pl.a[i] / 255;
-      if (!a) continue;
-      const l = luma(pl.r[i], pl.g[i], pl.b[i]) / a;
-      if (l <= 170) continue;
-      const boost = 1 + k * ((l - 170) / 85) ** 2;
-      pl.r[i] *= boost;
-      pl.g[i] *= boost;
-      pl.b[i] *= boost;
+    let out = img;
+    if (p.radius > 0) {
+      const pl = toPlanes(img);
+      const k = (p.bokeh / 100) * 4;
+      for (let i = 0; i < pl.r.length; i++) {
+        const a = pl.a[i] / 255;
+        if (!a) continue;
+        const l = luma(pl.r[i], pl.g[i], pl.b[i]) / a;
+        if (l <= 170) continue;
+        const boost = 1 + k * ((l - 170) / 85) ** 2;
+        pl.r[i] *= boost;
+        pl.g[i] *= boost;
+        pl.b[i] *= boost;
+      }
+      out = fromPlanes(p.kernel === "soft" ? blurPlanes(pl, p.radius / 2) : shapeBlur(pl, img.width, img.height, p.kernel, p.radius / 2));
     }
-    return fromPlanes(blurPlanes(pl, p.radius / 2));
+    if (p.lights) addLights(out, p);
+    return out;
   },
 };
