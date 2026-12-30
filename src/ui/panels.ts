@@ -190,7 +190,7 @@ const zoomToSlider = (z: number) => (100 * Math.log(z / MIN_ZOOM)) / Math.log(MA
 const sliderToZoom = (t: number) => MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, t / 100);
 
 export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
-  const dpr = window.devicePixelRatio;
+  let dpr = window.devicePixelRatio;
   const thumb = el("canvas", { class: "nav-thumb", width: 1, height: 1 });
   const ctx = thumb.getContext("2d") as CanvasRenderingContext2D;
   const image = el("canvas", { width: 1, height: 1 });
@@ -244,7 +244,8 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
     ic.clearRect(0, 0, image.width, image.height);
     if (!doc) return;
     const { w, h } = previewSize(doc.width, doc.height);
-    if (thumb.style.width !== `${w}px` || thumb.style.height !== `${h}px`) {
+    if (thumb.style.width !== `${w}px` || thumb.style.height !== `${h}px` || dpr !== window.devicePixelRatio) {
+      dpr = window.devicePixelRatio;
       image.width = thumb.width = Math.round(w * dpr);
       image.height = thumb.height = Math.round(h * dpr);
       thumb.style.width = `${w}px`;

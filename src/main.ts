@@ -172,7 +172,10 @@ new ResizeObserver(() => {
     editor.fitView();
   }
 }).observe(workspace);
-onScaleChange(() => renderer.resize(editor.viewport.w, editor.viewport.h));
+onScaleChange(() => {
+  renderer.resize(editor.viewport.w, editor.viewport.h);
+  editor.changed();
+});
 
 const pan = panner(editor);
 let spaceHeld = false;
