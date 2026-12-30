@@ -96,6 +96,17 @@ export function segmented<T extends string>(options: [T, string][], get: () => T
   return el("div", { class: "segmented" }, ...buttons);
 }
 
+export function iconSegmented<T extends string>(options: [T, string, string][], get: () => T, set: (v: T) => void) {
+  const group = segmented(options.map(([value]) => [value, ""] as [T, string]), get, set);
+  options.forEach(([, label, svg], i) => {
+    const b = group.children[i] as HTMLButtonElement;
+    b.title = b.ariaLabel = label;
+    b.append(icon(svg));
+  });
+  group.classList.add("glyphs");
+  return group;
+}
+
 export function checkbox(label: string, get: () => boolean, set: (v: boolean) => void) {
   const input = el("input", { type: "checkbox", checked: get() });
   input.addEventListener("change", () => set(input.checked));
@@ -124,6 +135,23 @@ export function popup(opener: HTMLButtonElement, content: () => HTMLElement[], c
     panel.style.top = `${r.bottom + 4}px`;
     document.addEventListener("pointerdown", outside, true);
   });
+}
+
+export function section(label: string, get: () => boolean, set: (on: boolean) => void, body: (redraw: () => void) => HTMLElement[]) {
+  const content = el("div", { class: "section-body" });
+  const box = el("section", { class: "style-section" });
+  const redraw = () => {
+    box.classList.toggle("open", get());
+    content.replaceChildren(...(get() ? body(redraw) : []));
+  };
+  const head = checkbox(label, get, (on) => {
+    set(on);
+    redraw();
+  });
+  head.classList.add("section-head");
+  box.append(head, content);
+  redraw();
+  return box;
 }
 
 export function popover(label: string, content: () => HTMLElement[]) {

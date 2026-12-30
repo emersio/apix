@@ -34,6 +34,7 @@ export class Editor {
   pointer: { x: number; y: number } | null = null;
   maskTarget = false;
   selectionOffset = { dx: 0, dy: 0 };
+  tilt = 0;
   message = "";
   active: Tab | null = null;
   gesture = false;

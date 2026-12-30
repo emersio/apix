@@ -34,20 +34,20 @@ interface Stroke {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   scratch: HTMLCanvasElement;
-  clip: { mask: HTMLCanvasElement; painted: HTMLCanvasElement } | null;
+  clip: HTMLCanvasElement | null;
   last: Point;
   bounds: Rect;
 }
 
-function painted(s: Stroke) {
-  if (!s.clip) return s.canvas;
-  const { mask, painted: out } = s.clip;
-  const ctx = context(out);
-  ctx.globalCompositeOperation = "copy";
-  ctx.drawImage(s.canvas, 0, 0);
-  ctx.globalCompositeOperation = "destination-in";
-  ctx.drawImage(mask, 0, 0);
-  return out;
+function painted(s: Stroke, r: Rect) {
+  const piece = createCanvas(r.w, r.h);
+  const ctx = context(piece);
+  ctx.putImageData(s.ctx.getImageData(r.x, r.y, r.w, r.h), 0, 0);
+  if (s.clip) {
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(s.clip, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  }
+  return piece;
 }
 
 const spot = (p: Point, reach: number) => unionPoint(null, p.x, p.y, reach);
@@ -60,24 +60,29 @@ export function strokeTool(editor: Editor, spec: StrokeSpec): Tool {
 
   const surface = (s: Stroke) => (s.onMask ? (s.layer.mask as HTMLCanvasElement) : s.layer.canvas);
 
-  function composite(ctx: CanvasRenderingContext2D, s: Stroke) {
+  const within = (s: Stroke, r: Rect) => intersect(r, { x: 0, y: 0, w: s.canvas.width, h: s.canvas.height });
+
+  function composite(ctx: CanvasRenderingContext2D, s: Stroke, r: Rect) {
     const alpha = settings.opacity / 100;
-    if (s.onMask) {
-      paintMask(ctx, painted(s), alpha, maskValue(spec.maskColor()));
-      return;
-    }
+    const piece = painted(s, r);
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.globalCompositeOperation = spec.op;
-    ctx.drawImage(painted(s), 0, 0);
+    ctx.translate(r.x, r.y);
+    if (s.onMask) paintMask(ctx, piece, alpha, maskValue(spec.maskColor()));
+    else {
+      ctx.globalAlpha = alpha;
+      ctx.globalCompositeOperation = spec.op;
+      ctx.drawImage(piece, 0, 0);
+    }
     ctx.restore();
   }
 
-  function refresh(s: Stroke) {
+  function refresh(s: Stroke, changed: Rect) {
+    const r = within(s, changed);
+    if (!r) return;
     const sc = context(s.scratch);
-    sc.clearRect(0, 0, s.scratch.width, s.scratch.height);
-    sc.drawImage(surface(s), 0, 0);
-    composite(sc, s);
+    sc.clearRect(r.x, r.y, r.w, r.h);
+    sc.drawImage(surface(s), r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    composite(sc, s, r);
     editor.requestRender();
   }
 
@@ -114,7 +119,7 @@ export function strokeTool(editor: Editor, spec: StrokeSpec): Tool {
         canvas,
         ctx,
         scratch: createCanvas(width, height),
-        clip: local ? { mask: maskCanvas(local, width, height), painted: createCanvas(width, height) } : null,
+        clip: local && maskCanvas(local, width, height),
         last: p,
         bounds: spec.begin(ctx, p, brush.size, e.pressure ?? 1, layer),
       };
@@ -122,15 +127,17 @@ export function strokeTool(editor: Editor, spec: StrokeSpec): Tool {
       editor.preview = s.onMask
         ? { layerId: layer.id, space: "layer", draw: (c, l) => c.drawImage(l.canvas, 0, 0), mask: s.scratch }
         : { layerId: layer.id, space: "layer", draw: (c) => c.drawImage(s.scratch, 0, 0) };
-      refresh(s);
+      context(s.scratch).drawImage(surface(s), 0, 0);
+      refresh(s, s.bounds);
     },
 
     move(e) {
       if (!stroke) return;
       const p = { x: e.x - stroke.layer.x, y: e.y - stroke.layer.y };
-      stroke.bounds = union(stroke.bounds, spec.segment(stroke.ctx, stroke.last, p, brush.size, e.pressure ?? 1));
+      const changed = spec.segment(stroke.ctx, stroke.last, p, brush.size, e.pressure ?? 1);
+      stroke.bounds = union(stroke.bounds, changed);
       stroke.last = p;
-      refresh(stroke);
+      refresh(stroke, changed);
     },
 
     up() {
@@ -139,14 +146,14 @@ export function strokeTool(editor: Editor, spec: StrokeSpec): Tool {
       stroke = null;
       editor.preview = null;
       const target = surface(s);
-      const rect = intersect(s.bounds, { x: 0, y: 0, w: target.width, h: target.height });
+      const rect = within(s, s.bounds);
       if (!rect) {
         editor.requestRender();
         return;
       }
       const tctx = context(target);
       const before = tctx.getImageData(rect.x, rect.y, rect.w, rect.h);
-      composite(tctx, s);
+      composite(tctx, s, rect);
       const after = tctx.getImageData(rect.x, rect.y, rect.w, rect.h);
       editor.record(pixelEdit(`${spec.label}${s.onMask ? " on mask" : ""}`, s.onMask ? maskOf(s.layer) : pixelsOf(s.layer), rect, before, after));
     },

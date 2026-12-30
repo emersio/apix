@@ -14,6 +14,7 @@ export function cloneLayer(layer: Layer): Layer {
     opacity: layer.opacity,
     visible: layer.visible,
     locked: layer.locked,
+    link: layer.link,
     blend: layer.blend,
     vector: layer.vector && cloneVector(layer.vector),
   };
@@ -29,6 +30,7 @@ export function cloneDoc(doc: Doc, name: string): Doc {
     height: doc.height,
     layers,
     activeId: layers[active].id,
+    picked: [],
     selection: doc.selection && makeSelection(doc.selection.mask.slice(), doc.width, doc.height),
     savedSelection: saved && { ...saved, runs: saved.runs.slice() },
     background: doc.background,

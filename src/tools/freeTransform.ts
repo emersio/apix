@@ -1,78 +1,131 @@
-import { placementOf, replaceCanvas } from "../commands";
-import { changeVector, renderVector, stateOf, transformVector } from "../vector";
-import { cloneCanvas, context, createCanvas, type Layer } from "../doc";
+import { corners, resizeBox, turnBox, type Box } from "../box";
+import { changeSelection, compound, placementOf, replaceCanvas } from "../commands";
+import { context, createCanvas, type Layer } from "../doc";
 import type { Editor } from "../editor";
-import { applyHomography, quadBounds, solveHomography, warpToQuad, type Quad } from "../transform";
-import { button, el, twoTone } from "../ui/controls";
+import { union, type Rect } from "../geometry";
+import { cropMask, makeSelection, maskCanvas, maskFromCanvas } from "../selection";
+import { applyHomography, maskBounds, quadBounds, solveHomography, warpToQuad, type Quad } from "../transform";
+import { button, el, slider, twoTone } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { toScreen } from "../view";
+import { drawBox, grabAt, grabCursor, type Grab } from "./boxHandles";
 import type { Tool, ToolEvent } from "./tool";
 
 type Mode = "free" | "distort";
-type Grab = "move" | "rotate" | { corner: number } | { edge: number };
 
-interface Affine {
-  cx: number;
-  cy: number;
-  sx: number;
-  sy: number;
-  rot: number;
+interface Session {
+  layer: Layer;
+  source: HTMLCanvasElement;
+  piece: HTMLCanvasElement;
+  outline: HTMLCanvasElement | null;
+  hole: HTMLCanvasElement | null;
 }
 
-const HANDLE = 6;
+const MAX_SIDE = 16384;
+const HANDLE = 8;
 const GRID = 10;
-const SIGNS: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-
-const rotate = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+const QUARTER_STEP = Math.PI / 12;
 
 export function transformTool(editor: Editor, mode: Mode, onDone: () => void): Tool {
-  let layer: Layer | null = null;
-  let src: HTMLCanvasElement | null = null;
-  let shown: HTMLCanvasElement | null = null;
-  let affine: Affine = { cx: 0, cy: 0, sx: 1, sy: 1, rot: 0 };
-  let quad: Quad = [[0, 0], [0, 0], [0, 0], [0, 0]];
-  let drag: { grab: Grab; origin: ToolEvent; affine: Affine; quad: Quad } | null = null;
-  let readout: HTMLElement | null = null;
+  const label = mode === "free" ? "Transform" : "Distort";
+  let session: Session | null = null;
+  let box: Box = { cx: 0, cy: 0, w: 1, h: 1, rot: 0 };
+  let quad: Quad = corners(box);
+  let drag: { grab: Grab | "move" | { corner: number }; origin: ToolEvent; box: Box; quad: Quad } | null = null;
+  let sync: (() => void) | null = null;
 
-  const w = () => src!.width;
-  const h = () => src!.height;
+  const w = () => session!.piece.width;
+  const h = () => session!.piece.height;
+  const shape = () => (mode === "free" ? corners(box) : quad);
 
-  function corners(): Quad {
-    if (mode === "distort") return quad;
-    return SIGNS.map(([su, sv]) => {
-      const [dx, dy] = rotate((su * w() * affine.sx) / 2, (sv * h() * affine.sy) / 2, affine.rot);
-      return [affine.cx + dx, affine.cy + dy];
-    }) as Quad;
+  function cutOut(source: HTMLCanvasElement, mask: HTMLCanvasElement, r: Rect, op: GlobalCompositeOperation) {
+    const out = createCanvas(r.w, r.h);
+    const ctx = context(out);
+    ctx.drawImage(source, -r.x, -r.y);
+    ctx.globalCompositeOperation = op;
+    ctx.drawImage(mask, -r.x, -r.y);
+    return out;
+  }
+
+  function begin(): { session: Session; at: Rect } | null {
+    const doc = editor.doc;
+    const layer = editor.pixelLayer(label);
+    if (!doc || !layer) return null;
+    const { width, height } = layer.canvas;
+    const whole = { x: 0, y: 0, w: width, h: height };
+    if (!doc.selection) return { session: { layer, source: layer.canvas, piece: layer.canvas, outline: null, hole: null }, at: { ...whole, x: layer.x, y: layer.y } };
+    const local = cropMask(doc.selection.mask, doc.width, doc.height, layer.x, layer.y, width, height);
+    const r = maskBounds(local, width, height);
+    if (!r) {
+      editor.notify("The selection does not cover the active layer.");
+      return null;
+    }
+    const mask = maskCanvas(local, width, height);
+    const outline = createCanvas(r.w, r.h);
+    context(outline).drawImage(mask, -r.x, -r.y);
+    const piece = cutOut(layer.canvas, mask, r, "destination-in");
+    return { session: { layer, source: layer.canvas, piece, outline, hole: cutOut(layer.canvas, mask, whole, "destination-out") }, at: { ...r, x: layer.x + r.x, y: layer.y + r.y } };
   }
 
   function start() {
-    layer = mode === "distort" ? editor.pixelLayer("Free distort") : editor.layer;
-    if (!layer) return;
-    src = layer.canvas;
-    shown = src;
-    if (layer.mask) {
-      shown = cloneCanvas(src);
-      const sc = context(shown);
-      sc.globalCompositeOperation = "destination-in";
-      sc.drawImage(layer.mask, 0, 0);
-      sc.globalCompositeOperation = "source-over";
-    }
-    affine = { cx: layer.x + w() / 2, cy: layer.y + h() / 2, sx: 1, sy: 1, rot: 0 };
-    quad = [[layer.x, layer.y], [layer.x + w(), layer.y], [layer.x + w(), layer.y + h()], [layer.x, layer.y + h()]];
-    editor.preview = { layerId: layer.id, space: "doc", draw };
+    const begun = begin();
+    if (!begun) return;
+    session = begun.session;
+    const { x, y, w: across, h: down } = begun.at;
+    box = { cx: x + across / 2, cy: y + down / 2, w: across, h: down, rot: 0 };
+    quad = corners(box);
+    editor.preview = { layerId: session.layer.id, space: "doc", draw: preview, hidesSelection: true };
     editor.requestRender();
   }
 
-  function draw(ctx: CanvasRenderingContext2D) {
-    if (!shown) return;
+  function preview(ctx: CanvasRenderingContext2D) {
+    const { layer, hole } = session!;
+    if (!layer.mask) {
+      if (hole) ctx.drawImage(hole, layer.x, layer.y);
+      drawPiece(ctx, session!.piece);
+      return;
+    }
+    const b = area();
+    const out = createCanvas(b.w, b.h);
+    const oc = context(out);
+    oc.translate(-b.x, -b.y);
+    if (hole) oc.drawImage(hole, layer.x, layer.y);
+    if (hole) drawPiece(oc, session!.piece);
+    else drawPiece(oc, cutOut(layer.canvas, layer.mask, { x: 0, y: 0, w: w(), h: h() }, "destination-in"));
+    if (hole) {
+      oc.setTransform(1, 0, 0, 1, 0, 0);
+      oc.globalCompositeOperation = "destination-in";
+      oc.drawImage(grownMask(layer.mask, layer, b), 0, 0);
+    }
+    ctx.drawImage(out, b.x, b.y);
+  }
+
+  function area(): Rect {
+    const { layer, hole } = session!;
+    const b = quadBounds(shape());
+    return hole ? union({ x: layer.x, y: layer.y, w: layer.canvas.width, h: layer.canvas.height }, b) : b;
+  }
+
+  function grownMask(mask: HTMLCanvasElement, layer: Layer, b: Rect) {
+    const out = createCanvas(b.w, b.h);
+    const ctx = context(out);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, b.w, b.h);
+    ctx.clearRect(layer.x - b.x, layer.y - b.y, mask.width, mask.height);
+    ctx.drawImage(mask, layer.x - b.x, layer.y - b.y);
+    return out;
+  }
+
+  function drawPiece(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement) {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     if (mode === "free") {
-      ctx.translate(affine.cx, affine.cy);
-      ctx.rotate(affine.rot);
-      ctx.scale(affine.sx, affine.sy);
-      ctx.drawImage(shown, -w() / 2, -h() / 2);
-    } else drawWarped(ctx, shown);
+      ctx.translate(box.cx, box.cy);
+      ctx.rotate(box.rot);
+      ctx.scale(box.w / w(), box.h / h());
+      ctx.drawImage(image, -w() / 2, -h() / 2);
+    } else drawWarped(ctx, image);
     ctx.restore();
   }
 
@@ -119,131 +172,133 @@ export function transformTool(editor: Editor, mode: Mode, onDone: () => void): T
 
   function finish(leave = true) {
     editor.preview = null;
-    layer = null;
-    src = null;
-    shown = null;
+    session = null;
     drag = null;
     editor.requestRender();
     if (leave) onDone();
   }
 
+  function render(image: HTMLCanvasElement, b: Rect) {
+    const out = createCanvas(b.w, b.h);
+    const ctx = context(out);
+    if (mode === "free") {
+      ctx.translate(-b.x, -b.y);
+      drawPiece(ctx, image);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      return out;
+    }
+    const q = quadBounds(quad);
+    const img = warpToQuad({ data: context(image).getImageData(0, 0, w(), h()).data, width: w(), height: h() }, quad, q);
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(img.data), q.w, q.h), q.x - b.x, q.y - b.y);
+    return out;
+  }
+
   function apply(leave = true) {
-    if (!layer || !src) return finish(leave);
-    if (layer.canvas !== src) {
+    const doc = editor.doc;
+    const s = session;
+    if (!doc || !s) return finish(leave);
+    if (s.layer.canvas !== s.source) {
       editor.notify("The layer changed during the transform; it was canceled.");
       return finish(leave);
     }
-    const q = corners();
-    const b = quadBounds(q);
-    if (b.w < 1 || b.h < 1 || b.w > 16384 || b.h > 16384) {
-      editor.notify("The transformed layer would be too small or too large.");
+    const b = area();
+    if (b.w < 1 || b.h < 1 || b.w > MAX_SIDE || b.h > MAX_SIDE) {
+      editor.notify("The transformed area would be too small or too large.");
       return finish(leave);
     }
-    const render = (source: HTMLCanvasElement) => {
-      const out = createCanvas(b.w, b.h);
-      const ctx = context(out);
-      if (mode === "free") {
-        ctx.save();
-        ctx.imageSmoothingQuality = "high";
-        ctx.translate(affine.cx - b.x, affine.cy - b.y);
-        ctx.rotate(affine.rot);
-        ctx.scale(affine.sx, affine.sy);
-        ctx.drawImage(source, -w() / 2, -h() / 2);
-        ctx.restore();
-      } else {
-        const img = warpToQuad({ data: context(source).getImageData(0, 0, w(), h()).data, width: w(), height: h() }, q, b);
-        ctx.putImageData(new ImageData(new Uint8ClampedArray(img.data), b.w, b.h), 0, 0);
-      }
-      return out;
-    };
-    const l = layer;
-    if (l.vector && mode === "free") {
-      const v = transformVector(l.vector, { sx: affine.sx, sy: affine.sy, rotate: (affine.rot * 180) / Math.PI });
-      const out = renderVector(v);
-      const next = { vector: v, canvas: out, x: Math.round(affine.cx - out.width / 2), y: Math.round(affine.cy - out.height / 2) };
-      editor.exec(changeVector("Free transform", l, stateOf(l), next));
-      finish(leave);
-      return;
+    const { layer, hole, outline } = s;
+    if (!hole || !outline) {
+      const after = { canvas: render(s.piece, b), mask: layer.mask && render(layer.mask, b), x: b.x, y: b.y };
+      editor.exec(replaceCanvas(label, layer, placementOf(layer), after));
+      return finish(leave);
     }
-    const after = { canvas: render(src), mask: l.mask && render(l.mask), x: b.x, y: b.y };
-    editor.exec(replaceCanvas(mode === "free" ? "Free transform" : "Free distort", l, placementOf(l), after));
+    const canvas = createCanvas(b.w, b.h);
+    const ctx = context(canvas);
+    ctx.drawImage(hole, layer.x - b.x, layer.y - b.y);
+    ctx.drawImage(render(s.piece, b), 0, 0);
+    const mask = layer.mask && grownMask(layer.mask, layer, b);
+    const moved = makeSelection(maskFromCanvas(render(outline, { x: 0, y: 0, w: doc.width, h: doc.height })), doc.width, doc.height);
+    editor.exec(compound(label, [replaceCanvas(label, layer, placementOf(layer), { canvas, mask, x: b.x, y: b.y }), changeSelection(label, doc, doc.selection, moved)]));
     finish(leave);
   }
 
-  function hit(e: ToolEvent): Grab {
-    const q = corners().map(([x, y]) => toScreen(editor.view, x, y));
-    for (let i = 0; i < 4; i++) if (Math.hypot(q[i].x - e.sx, q[i].y - e.sy) <= HANDLE + 2) return { corner: i };
-    if (mode === "free") {
-      for (let i = 0; i < 4; i++) {
-        const a = q[i];
-        const b = q[(i + 1) % 4];
-        if (Math.hypot((a.x + b.x) / 2 - e.sx, (a.y + b.y) / 2 - e.sy) <= HANDLE + 2) return { edge: i };
-      }
-    }
-    return mode === "free" && !inside(q, e.sx, e.sy) ? "rotate" : "move";
+  function hit(e: ToolEvent): Grab | "move" | { corner: number } {
+    if (mode === "free") return grabAt(editor, box, e, { edges: true, knob: true }) ?? "move";
+    const i = quad.findIndex(([x, y]) => {
+      const p = toScreen(editor.view, x, y);
+      return Math.hypot(p.x - e.sx, p.y - e.sy) <= HANDLE;
+    });
+    return i < 0 ? "move" : { corner: i };
   }
 
-  function inside(q: { x: number; y: number }[], x: number, y: number) {
-    let c = false;
-    for (let i = 0, j = 3; i < 4; j = i++) {
-      if (q[i].y > y !== q[j].y > y && x < ((q[j].x - q[i].x) * (y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) c = !c;
-    }
-    return c;
+  function fields() {
+    const num = (name: string, get: () => number, set: (v: number) => void) => {
+      const input = el("input", { type: "number", class: "num" });
+      input.addEventListener("change", () => {
+        const v = Number(input.value);
+        if (input.value !== "" && Number.isFinite(v)) set(v);
+        input.blur();
+        editor.requestRender();
+      });
+      const update = () => {
+        if (document.activeElement !== input) input.value = String(Math.round(get()));
+      };
+      return { update, el: el("label", { class: "field" }, el("span", { class: "field-label" }, name), input) };
+    };
+    const size = (side: "w" | "h", v: number) => {
+      if (v >= 1) box = { ...box, [side]: v };
+    };
+    const all = [
+      num("Left", () => box.cx - Math.abs(box.w) / 2, (v) => (box = { ...box, cx: v + Math.abs(box.w) / 2 })),
+      num("Top", () => box.cy - Math.abs(box.h) / 2, (v) => (box = { ...box, cy: v + Math.abs(box.h) / 2 })),
+      num("Width", () => Math.abs(box.w), (v) => size("w", v)),
+      num("Height", () => Math.abs(box.h), (v) => size("h", v)),
+    ];
+    const degrees = () => +((Math.atan2(Math.sin(box.rot), Math.cos(box.rot)) * 180) / Math.PI).toFixed(1);
+    const rotation = slider("Rotation", -180, 180, degrees, (v) => {
+      box = { ...box, rot: (v * Math.PI) / 180 };
+      editor.requestRender();
+    }, "°", 0.1);
+    sync = () => {
+      all.forEach((f) => f.update());
+      if (!rotation.el.contains(document.activeElement)) rotation.sync();
+    };
+    return [...all.map((f) => f.el), rotation.el];
   }
-
-  function scaleTo(e: ToolEvent, a0: Affine, su: number, sv: number) {
-    const ox = a0.cx + rotate((-su * w() * a0.sx) / 2, (-sv * h() * a0.sy) / 2, a0.rot)[0];
-    const oy = a0.cy + rotate((-su * w() * a0.sx) / 2, (-sv * h() * a0.sy) / 2, a0.rot)[1];
-    const [lx, ly] = rotate(e.x - ox, e.y - oy, -a0.rot);
-    let sx = su ? lx / (su * w()) : a0.sx;
-    let sy = sv ? ly / (sv * h()) : a0.sy;
-    if (e.shift && su && sv) {
-      const f = Math.max(Math.abs(sx / a0.sx), Math.abs(sy / a0.sy));
-      sx = Math.sign(sx || 1) * Math.abs(a0.sx) * f;
-      sy = Math.sign(sy || 1) * Math.abs(a0.sy) * f;
-    }
-    const [hx, hy] = rotate((su * w() * sx) / 2, (sv * h() * sy) / 2, a0.rot);
-    affine = { ...a0, sx, sy, cx: ox + hx, cy: oy + hy };
-  }
-
-  const cursorFor = (g: Grab) => (g === "move" ? "move" : g === "rotate" ? "alias" : "crosshair");
 
   return {
     id: mode === "free" ? "free-transform" : "free-distort",
     label: mode === "free" ? "Free transform" : "Free distort",
     key: "",
-    icon: icons.move,
+    icon: mode === "free" ? icons.transform : icons.distort,
     cursor: "move",
     activate: start,
     deactivate() {
-      if (layer) apply(false);
+      if (session) apply(false);
     },
-    cursorAt: (e) => cursorFor(drag?.grab ?? hit(e)),
+    cursorAt(e) {
+      const grab = drag?.grab ?? hit(e);
+      if (grab === "move") return "move";
+      return typeof grab === "object" && "corner" in grab ? "crosshair" : grabCursor(editor, box, grab, e);
+    },
     down(e) {
-      if (!src) return;
-      drag = { grab: hit(e), origin: e, affine: { ...affine }, quad: quad.map((p) => [...p]) as Quad };
+      if (session) drag = { grab: hit(e), origin: e, box, quad };
     },
     move(e) {
       if (!drag) return;
-      const { grab, origin, affine: a0, quad: q0 } = drag;
+      const { grab, origin, box: b0, quad: q0 } = drag;
       const dx = e.x - origin.x;
       const dy = e.y - origin.y;
       if (grab === "move") {
-        affine = { ...a0, cx: a0.cx + dx, cy: a0.cy + dy };
+        box = { ...b0, cx: b0.cx + dx, cy: b0.cy + dy };
         quad = q0.map(([x, y]) => [x + dx, y + dy]) as Quad;
       } else if (grab === "rotate") {
-        let rot = a0.rot + Math.atan2(e.y - a0.cy, e.x - a0.cx) - Math.atan2(origin.y - a0.cy, origin.x - a0.cx);
-        if (e.shift) rot = Math.round(rot / (Math.PI / 12)) * (Math.PI / 12);
-        affine = { ...a0, rot };
+        let angle = Math.atan2(e.y - b0.cy, e.x - b0.cx) - Math.atan2(origin.y - b0.cy, origin.x - b0.cx);
+        if (e.shift) angle = Math.round((b0.rot + angle) / QUARTER_STEP) * QUARTER_STEP - b0.rot;
+        box = turnBox(b0, b0.cx, b0.cy, angle);
       } else if ("corner" in grab) {
-        if (mode === "distort") {
-          quad = q0.map((p) => [...p]) as Quad;
-          quad[grab.corner] = [q0[grab.corner][0] + dx, q0[grab.corner][1] + dy];
-        } else scaleTo(e, a0, SIGNS[grab.corner][0], SIGNS[grab.corner][1]);
-      } else {
-        const [su, sv] = [[0, -1], [1, 0], [0, 1], [-1, 0]][grab.edge];
-        scaleTo(e, a0, su, sv);
-      }
+        quad = q0.map((p, i) => (i === grab.corner ? [p[0] + dx, p[1] + dy] : p)) as Quad;
+      } else box = resizeBox(b0, grab.su, grab.sv, e.x, e.y, e.shift);
       editor.requestRender();
     },
     up() {
@@ -256,29 +311,26 @@ export function transformTool(editor: Editor, mode: Mode, onDone: () => void): T
       return true;
     },
     overlay(ctx) {
-      if (!src) return;
-      const q = corners().map(([x, y]) => toScreen(editor.view, x, y));
+      if (!session) return;
+      sync?.();
+      if (mode === "free") return drawBox(ctx, editor, box, { handles: !drag, edges: true, knob: true });
+      const q = quad.map(([x, y]) => toScreen(editor.view, x, y));
       ctx.beginPath();
       q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.closePath();
       ctx.lineWidth = 1;
       twoTone(ctx, () => ctx.stroke());
-      const handles = mode === "free" ? [...q, ...q.map((p, i) => ({ x: (p.x + q[(i + 1) % 4].x) / 2, y: (p.y + q[(i + 1) % 4].y) / 2 }))] : q;
       ctx.fillStyle = "#fff";
       ctx.strokeStyle = "#222";
-      for (const p of handles) {
+      for (const p of q) {
         ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
         ctx.strokeRect(p.x - 4.5, p.y - 4.5, 9, 9);
       }
-      if (readout && mode === "free") {
-        readout.textContent = `W ${Math.round(affine.sx * 100)}%  H ${Math.round(affine.sy * 100)}%  ${Math.round((affine.rot * 180) / Math.PI)}°`;
-      }
     },
     options() {
-      readout = el("span", { class: "readout" });
-      const hint = mode === "free" ? "Drag handles to scale (Shift keeps proportions); drag outside the box to rotate (Shift snaps 15°)." : "Drag the corners.";
-      return el("div", { class: "options" }, readout, el("span", { class: "hint" }, hint), button("Apply", () => apply(), "primary"), button("Cancel", () => finish()));
+      sync = null;
+      const lead = mode === "free" ? fields() : [el("span", { class: "hint" }, "Drag the corners.")];
+      return el("div", { class: "options" }, ...lead, button("Cancel", () => finish()), button("Apply", () => apply(), "primary"));
     },
   };
 }
-

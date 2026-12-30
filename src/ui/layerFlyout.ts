@@ -90,7 +90,7 @@ export function mountLayerFlyout(editor: Editor, actions: Actions, toggle: HTMLE
   function sync() {
     const layer = editor.layer;
     toggle.toggleAttribute("disabled", !layer);
-    if (!layer) return close();
+    if (!layer || toggle.hidden) return close();
     if (panel.hidden) return;
     if (document.activeElement !== name) name.value = layer.name;
     blend.value = layer.blend;

@@ -6,10 +6,11 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirmClose, importBlob, isProject, newDocument, openFiles, openWaitingFiles, pickCube, pickImageCanvas } from "./io";
-import { chooseAction, isMac } from "./keys";
+import { chooseAction, isMac, keyLabel } from "./keys";
 import { adjustments, filters } from "./ops/registry";
 import { OpRunner } from "./ops/runner";
 import type { Op } from "./ops/types";
+import { prefs } from "./prefs";
 import { Renderer } from "./render";
 import { cropTool } from "./tools/crop";
 import { moveTool } from "./tools/move";
@@ -31,9 +32,10 @@ import { licenseDialog } from "./ui/license";
 import { shortcutsDialog } from "./ui/shortcuts";
 import { runOp } from "./ui/opDialog";
 import { mountDock } from "./ui/dock";
-import { newDocumentDialog } from "./ui/fileDialogs";
+import { dropDialog, newDocumentDialog } from "./ui/fileDialogs";
 import { mountHistoryPanel, mountLayersPanel, mountNavigatorPanel } from "./ui/panels";
 import { mountCanvasBars } from "./ui/canvasBars";
+import { canvasMenu } from "./ui/canvasMenu";
 import { theme } from "./ui/theme";
 import { mountTabbar } from "./ui/tabbar";
 import { mountOptionsbar, mountToolbar, swapColors } from "./ui/toolbar";
@@ -45,7 +47,7 @@ theme.load();
 const editor = new Editor();
 const runner = new OpRunner();
 editor.tools = [
-  moveTool(editor),
+  moveTool(editor, (mode) => beginTransform(mode)),
   marqueeTool(editor),
   lassoTool(editor),
   wandTool(editor),
@@ -109,10 +111,12 @@ const dock = mountDock(
   },
   { run: () => actions.save.run() },
 );
-const actions = buildActions(editor, dock, showNewDialog, (mode) => {
+function beginTransform(mode: "free" | "distort") {
+  if (mode === "free" && !editor.doc?.selection) return editor.setTool(editor.tools.find((t) => t.id === "move")!);
   if (editor.tool !== transforms.free && editor.tool !== transforms.distort) resumeTool = editor.tool;
   editor.setTool(transforms[mode]);
-});
+}
+const actions = buildActions(editor, dock, showNewDialog, beginTransform);
 const openOp = (op: Op) => runOp(editor, runner, op, pickCube);
 const adjustActions = opActions(editor, adjustments, openOp);
 const filterActions = opActions(editor, filters, openOp);
@@ -124,7 +128,7 @@ const menus: Menu[] = buildMenus(actions, adjustActions, filterActions, [
   { label: "Terms of Service", opens: true, run: () => void invoke("open_terms").catch(reportError), enabled: () => true },
 ]);
 mountMenubar($("menubar"), menus);
-mountToolbar($("toolbar"), editor);
+mountToolbar($("toolbar"), editor, actions.aiPrompt);
 mountOptionsbar($("optionsbar"), editor, () => showHome(!atHome));
 mountNavigatorPanel($("navigator-panel"), editor);
 mountLayersPanel($("layers-panel"), editor, actions);
@@ -152,6 +156,7 @@ editor.onTabsChange(() => {
 theme.onChange(() => editor.changed());
 $("empty-open").addEventListener("click", actions.open.run);
 $("empty-new").addEventListener("click", showNewDialog);
+$("empty-paste").textContent = keyLabel("Ctrl+V");
 editor.onChange(() => {
   empty.hidden = editor.doc !== null && !atHome;
   document.body.classList.toggle("has-doc", editor.doc !== null);
@@ -206,6 +211,7 @@ viewport.addEventListener("pointermove", (e) => {
   editor.pointer = { x: te.x, y: te.y };
   if (pan.active) pan.drag(te.sx, te.sy);
   else if (toolDown) editor.tool.move?.(te);
+  else editor.tool.hover?.(te);
   updateCursor(te);
   editor.requestRender();
 });
@@ -222,6 +228,12 @@ const release = (e: PointerEvent) => {
 };
 viewport.addEventListener("pointerup", release);
 viewport.addEventListener("pointercancel", release);
+viewport.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (editor.tool.id !== "move" || !editor.doc || toolDown) return;
+  const te = toolEvent(e);
+  canvasMenu(editor, actions, { left: e.clientX, top: e.clientY, x: te.x, y: te.y });
+});
 viewport.addEventListener("pointerleave", () => {
   editor.pointer = null;
   editor.requestRender();
@@ -233,6 +245,13 @@ viewport.addEventListener(
     if (!editor.doc) return;
     e.preventDefault();
     const te = toolEvent(e);
+    const { wheel } = prefs();
+    if (!e.ctrlKey && wheel === "none") return;
+    if (!e.ctrlKey && wheel === "move") {
+      const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+      editor.setView({ ...editor.view, panX: editor.view.panX - dx, panY: editor.view.panY - dy });
+      return;
+    }
     const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
     editor.setView(zoomAt(editor.view, editor.view.zoom * factor, te.sx, te.sy));
   },
@@ -335,8 +354,14 @@ workspace.addEventListener("drop", (e) => {
     openFiles(editor, files).catch(reportError);
     return;
   }
-  const file = firstImage(files);
-  if (file) importFile(file);
+  const images = files.filter((f) => f.type.startsWith("image/"));
+  if (images.length)
+    dropDialog(images.length)
+      .then(async (answer) => {
+        if (answer === "new") return openFiles(editor, images);
+        if (answer === "add") for (const image of images) await importFile(image);
+      })
+      .catch(reportError);
   const projects = files.filter(isProject);
   if (projects.length) openFiles(editor, projects).catch(reportError);
 });

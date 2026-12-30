@@ -11,7 +11,10 @@ import {
   type KeyState,
   type ModelStatus,
 } from "../ai";
-import { button, el } from "./controls";
+import { prefs, setPref, type Prefs } from "../prefs";
+import { button, checkbox, el, icon } from "./controls";
+import { openFrame } from "./dialogFrame";
+import { icons } from "./icons";
 import { ACCENTS, SHADES, theme } from "./theme";
 
 function themeSection() {
@@ -39,14 +42,30 @@ function themeSection() {
     sync();
   });
   return [
-    el("h3", {}, "Theme"),
     el("div", { class: "accent-grid" }, ...accents.map((x) => x.b)),
     el("div", { class: "shade-row" }, ...shades.map((x) => x.b)),
     el("div", { class: "row" }, reset),
   ];
 }
 
-export async function preferencesDialog(note = "") {
+function editorSection() {
+  const flag = (label: string, key: "guides" | "snap" | "smooth" | "askResize") => checkbox(label, () => prefs()[key], (on) => setPref(key, on));
+  const wheel = el("select", { ariaLabel: "Use scroll wheel to" });
+  for (const [value, label] of [["zoom", "Zoom"], ["move", "Move"], ["none", "None"]]) wheel.append(el("option", { value }, label));
+  wheel.value = prefs().wheel;
+  wheel.addEventListener("change", () => setPref("wheel", wheel.value as Prefs["wheel"]));
+  return [
+    flag("Ask to resize very large images", "askResize"),
+    flag("Show guides", "guides"),
+    flag("Snap to guides", "snap"),
+    flag("Smooth scaling", "smooth"),
+    el("label", { class: "field" }, el("span", { class: "field-label" }, "Use scroll wheel to"), wheel),
+  ];
+}
+
+export type PrefsTab = "editor" | "theme" | "ai";
+
+export async function preferencesDialog(tab: PrefsTab = "editor", note = "") {
   const settings = providerSettings();
   const baseUrl = el("input", { type: "url", value: settings.baseUrl, placeholder: "https://api.example.com/v1" });
   const model = el("input", { type: "text", value: settings.model, placeholder: "model id" });
@@ -106,20 +125,13 @@ export async function preferencesDialog(note = "") {
   };
 
   const field = (label: string, input: HTMLElement) => el("label", { class: "field" }, el("span", { class: "field-label" }, label), input);
-  const dialog = el("dialog", { class: "form-dialog prefs-dialog" });
-  const close = () => {
-    saveProviderSettings({ baseUrl: baseUrl.value, model: model.value });
-    dialog.close();
-    dialog.remove();
-  };
-  dialog.append(
-    el("h2", {}, "Preferences"),
-    el(
-      "div",
-      { class: "op-controls" },
-      ...(note ? [el("p", { class: "dialog-text" }, note)] : themeSection()),
+  const sections: Record<PrefsTab, [label: string, svg: string, content: () => HTMLElement[]]> = {
+    editor: ["Editor", icons.pen, editorSection],
+    theme: ["Theme", icons.fill, themeSection],
+    ai: ["AI", icons.sparkle, () => [
+      ...(note ? [el("p", { class: "dialog-text note" }, note)] : []),
       el("h3", {}, "AI provider"),
-      el("p", { class: "dialog-text" }, "Generative fill and expand use an OpenAI-compatible image-edit endpoint (/images/edits) with your own key. The key is kept on this computer, protected by your system's credential store."),
+      el("p", { class: "dialog-text" }, "Generative fill, generative expand and the AI prompt use an OpenAI-compatible image-edit endpoint (/images/edits) with your own key. The key is kept on this computer, protected by your system's credential store."),
       field("Base URL", baseUrl),
       field("Model", model),
       field("API key", key),
@@ -128,14 +140,26 @@ export async function preferencesDialog(note = "") {
       el("p", { class: "dialog-text" }, "Subject selection, AI masks, extract layers and super scale run on this computer. Models are downloaded from huggingface.co only when you choose. The high-quality subject model is used instead of the standard one when present."),
       modelRows,
       status,
-    ),
-    el("div", { class: "row end" }, button("Done", close, "primary")),
-  );
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    close();
+    ]],
+  };
+  const page = el("div", { class: "prefs-page op-controls" });
+  const tabs = (Object.keys(sections) as PrefsTab[]).map((id) => {
+    const [label, svg] = sections[id];
+    const b = el("button", { type: "button", class: "prefs-tab" }, icon(svg), label);
+    b.addEventListener("click", () => show(id));
+    return { id, b };
   });
-  document.body.append(dialog);
-  dialog.showModal();
+  const show = (id: PrefsTab) => {
+    for (const t of tabs) t.b.classList.toggle("active", t.id === id);
+    page.replaceChildren(...sections[id][2]());
+  };
+  show(tab);
+  const { result } = openFrame<null>({
+    title: "Preferences",
+    cls: "prefs-dialog",
+    body: [el("div", { class: "prefs-body" }, el("nav", { class: "prefs-tabs" }, ...tabs.map((t) => t.b)), page)],
+    onClose: () => saveProviderSettings({ baseUrl: baseUrl.value, model: model.value }),
+  });
   await Promise.all([refreshKeyState(), renderModels()]).catch(report);
+  await result;
 }

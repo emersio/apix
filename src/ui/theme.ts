@@ -51,6 +51,9 @@ export const theme = {
   get accent() {
     return accent.id;
   },
+  get accentColor() {
+    return accent.color;
+  },
   get checker() {
     return shade.checker;
   },

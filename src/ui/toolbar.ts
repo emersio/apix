@@ -1,3 +1,5 @@
+import type { Action } from "../actions";
+import { onProviderChange, providerReady } from "../ai";
 import type { Editor } from "../editor";
 import type { Tool } from "../tools/tool";
 import { openColor } from "./colorPicker";
@@ -7,7 +9,7 @@ import { icons } from "./icons";
 const TOOLTIP_DELAY = 600;
 
 const HINTS: Record<string, string> = {
-  move: "Drag the active layer into place, or move the pixels inside a selection.",
+  move: "Move, resize and rotate layers, or move the pixels inside a selection.",
   marquee: "Select a rectangle or an ellipse. Edits then stay inside it.",
   lasso: "Draw around an area to select it, freehand or point by point.",
   wand: "Select neighboring pixels of a similar color with one click.",
@@ -27,8 +29,8 @@ const HINTS: Record<string, string> = {
   replace: "Swap the color under the brush for the main color and keep the shading.",
   fill: "Pour the main color into an area of similar color.",
   gradient: "Drag to blend from one color into another.",
-  frame: "Add a shaped frame and place a picture inside it.",
-  shape: "Add rectangles, ellipses, lines and stars that stay editable.",
+  frame: "Add a shaped frame, place a picture inside it and drag it into position.",
+  shape: "Add shapes that stay editable, or draw them straight onto a layer.",
   text: "Add text that stays editable. Click the image to start.",
   picker: "Take a color from the image. Hold Alt to set the alternate color.",
   zoom: "Click to zoom in. Hold Alt and click to zoom out.",
@@ -64,7 +66,7 @@ function tooltips() {
   };
 }
 
-export function mountToolbar(root: HTMLElement, editor: Editor) {
+export function mountToolbar(root: HTMLElement, editor: Editor, prompt: Action) {
   const describe = tooltips();
   const buttons = editor.tools.map((tool) => {
     const b = el("button", { type: "button", class: "tool", ariaLabel: tool.key ? `${tool.label} (${tool.key.toUpperCase()})` : `${tool.label} (hold Space)` }, icon(tool.icon));
@@ -89,10 +91,16 @@ export function mountToolbar(root: HTMLElement, editor: Editor) {
   const swap = el("button", { type: "button", class: "swap", title: "Swap colors (X)" }, icon(icons.swap));
   swap.addEventListener("click", () => swapColors(editor));
 
-  root.append(...buttons, el("div", { class: "colors" }, secondary, primary, swap));
+  const ai = el("button", { type: "button", class: "ai-prompt", title: "AI prompt", ariaLabel: "AI prompt", hidden: true }, icon(icons.sparkle));
+  ai.addEventListener("click", prompt.run);
+  const showAi = () => providerReady().then((ready) => (ai.hidden = !ready), () => (ai.hidden = true));
+  onProviderChange(showAi);
+  showAi();
+  root.append(...buttons, el("div", { class: "colors" }, secondary, primary, swap), ai);
 
   editor.onChange(() => {
     buttons.forEach((b, i) => b.classList.toggle("active", editor.tools[i] === editor.tool));
+    ai.disabled = !prompt.enabled();
     primary.style.background = editor.primary;
     secondary.style.background = editor.secondary;
   });

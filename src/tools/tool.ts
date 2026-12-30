@@ -1,3 +1,5 @@
+import type { Layer } from "../doc";
+
 export interface ToolEvent {
   x: number;
   y: number;
@@ -26,5 +28,7 @@ export interface Tool {
   deactivate?(): void;
   reset?(): void;
   addCentered?(): void;
+  edit?(layer: Layer): void;
+  hover?(e: ToolEvent): void;
   keydown?(e: KeyboardEvent): boolean;
 }

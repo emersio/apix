@@ -1,8 +1,10 @@
-import { addLayer } from "./commands";
+import { cloneLayer } from "./clone";
+import { addLayer, compound, deleteLayer, setLayerProp } from "./commands";
 import { compositeLayers, flatten } from "./compose";
 import { cloneCanvas, context, newLayer, type Doc, type Layer } from "./doc";
 import type { Editor } from "./editor";
 import type { Command } from "./history";
+import { pick, picked } from "./picked";
 
 function swapLayers(label: string, doc: Doc, after: Layer[], activeId: number, background = doc.background): Command {
   const before = [...doc.layers];
@@ -25,11 +27,43 @@ function swapLayers(label: string, doc: Doc, after: Layer[], activeId: number, b
 
 export function duplicate(editor: Editor) {
   const doc = editor.doc;
-  const layer = editor.layer;
-  if (!doc || !layer) return;
-  const copy = newLayer(`${layer.name} copy`, cloneCanvas(layer.canvas), layer.x, layer.y);
-  Object.assign(copy, { mask: layer.mask && cloneCanvas(layer.mask), opacity: layer.opacity, blend: layer.blend, visible: layer.visible });
-  editor.exec(addLayer("Duplicate layer", doc, copy, doc.layers.indexOf(layer) + 1));
+  if (!doc) return;
+  const chosen = picked(doc);
+  const copies = new Map(chosen.map((l) => [l, Object.assign(cloneLayer(l), { name: `${l.name} copy`, locked: false, link: null })]));
+  if (chosen.length === 1) {
+    editor.exec(addLayer("Duplicate layer", doc, copies.get(chosen[0])!, doc.layers.indexOf(chosen[0]) + 1));
+    return;
+  }
+  const active = editor.layer;
+  const after = doc.layers.flatMap((l) => (copies.has(l) ? [l, copies.get(l)!] : [l]));
+  editor.exec(swapLayers("Duplicate layers", doc, after, copies.get(active!)!.id));
+  pick(doc, [...copies.values()].map((l) => l.id), doc.activeId);
+  editor.changed();
+}
+
+export function deleteLayers(editor: Editor) {
+  const doc = editor.doc;
+  if (!doc || doc.layers.length < 2) return;
+  const chosen = picked(doc);
+  if (chosen.length === doc.layers.length) {
+    editor.notify("An image keeps at least one layer.");
+    return;
+  }
+  editor.exec(deleteLayer(doc, ...chosen));
+}
+
+export function linkLayers(editor: Editor) {
+  const doc = editor.doc;
+  if (!doc) return;
+  const chosen = picked(doc);
+  const group = chosen[0].link;
+  const unlink = group !== null && chosen.every((l) => l.link === group);
+  if (!unlink && chosen.length < 2) return;
+  const fresh = Math.max(0, ...doc.layers.map((l) => l.link ?? 0)) + 1;
+  const next = doc.layers.map((l) => (unlink ? (l.link === group ? null : l.link) : chosen.includes(l) ? fresh : l.link));
+  const paired = next.map((link) => (next.filter((x) => x === link).length > 1 ? link : null));
+  const label = unlink ? "Unlink layers" : "Link layers";
+  editor.exec(compound(label, doc.layers.map((l, i) => setLayerProp(label, l, "link", l.link, paired[i]))));
 }
 
 function baked(layer: Layer): Layer {

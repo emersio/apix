@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { croppedFrame, frameOf, restoreFrame, type Doc, type Layer } from "../src/doc";
 
 function layer(id: number, x: number, y: number): Layer {
-  return { id, name: `L${id}`, canvas: {} as HTMLCanvasElement, mask: null, x, y, opacity: 1, visible: true, locked: false, blend: "source-over", vector: null };
+  return { id, name: `L${id}`, canvas: {} as HTMLCanvasElement, mask: null, x, y, opacity: 1, visible: true, locked: false, link: null, blend: "source-over", vector: null };
 }
 
 describe("crop frames", () => {
   it("resizes the document and shifts every layer, and restores", () => {
-    const doc: Doc = { name: "t", width: 100, height: 80, layers: [layer(1, 0, 0), layer(2, 30, 5)], activeId: 1, selection: null, savedSelection: null, background: null };
+    const doc: Doc = { name: "t", width: 100, height: 80, layers: [layer(1, 0, 0), layer(2, 30, 5)], activeId: 1, picked: [], selection: null, savedSelection: null, background: null };
     const before = frameOf(doc);
     restoreFrame(doc, croppedFrame(doc, { x: 20, y: 10, w: 40, h: 30 }));
     expect([doc.width, doc.height]).toEqual([40, 30]);
@@ -18,7 +18,7 @@ describe("crop frames", () => {
   });
 
   it("grows the canvas when the crop extends past the document", () => {
-    const doc: Doc = { name: "t", width: 10, height: 10, layers: [layer(1, 0, 0)], activeId: 1, selection: null, savedSelection: null, background: null };
+    const doc: Doc = { name: "t", width: 10, height: 10, layers: [layer(1, 0, 0)], activeId: 1, picked: [], selection: null, savedSelection: null, background: null };
     restoreFrame(doc, croppedFrame(doc, { x: -5, y: -5, w: 20, h: 20 }));
     expect([doc.width, doc.height, doc.layers[0].x, doc.layers[0].y]).toEqual([20, 20, 5, 5]);
   });

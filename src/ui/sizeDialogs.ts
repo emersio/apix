@@ -1,52 +1,59 @@
-import { button, el } from "./controls";
+import { button, checkbox, el } from "./controls";
+import { cancelButton, openFrame } from "./dialogFrame";
+import { canvasSizeOf, clampSide, MAX_SIDE } from "./sizeMath";
 
-const MAX = 8192;
+const number = (value: number) => el("input", { type: "number", max: String(MAX_SIDE), value: String(value) });
+const field = (label: string, control: HTMLElement) => el("label", { class: "field" }, el("span", { class: "field-label" }, label), control);
 
-function modal<T>(title: string, body: HTMLElement[], read: () => T | null): Promise<T | null> {
-  const dialog = el("dialog", { class: "form-dialog" });
-  return new Promise((resolve) => {
-    const close = (v: T | null) => {
-      dialog.close();
-      dialog.remove();
-      resolve(v);
-    };
-    dialog.append(el("h2", {}, title), el("div", { class: "op-controls" }, ...body), el("div", { class: "row end" }, button("Cancel", () => close(null)), button("Apply", () => close(read()), "primary")));
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close(null);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+export interface ImageSize {
+  width: number;
+  height: number;
+  smooth: boolean;
 }
 
-function sizeFields(w: number, h: number) {
-  const width = el("input", { type: "number", min: "1", max: String(MAX), value: String(w) });
-  const height = el("input", { type: "number", min: "1", max: String(MAX), value: String(h) });
-  const keep = el("input", { type: "checkbox", checked: true });
-  const clamp = (v: number) => Math.min(MAX, Math.max(1, Math.round(v) || 1));
+export function imageSizeDialog(w: number, h: number): Promise<ImageSize | null> {
+  const width = number(w);
+  const height = number(h);
+  const o = { keep: true, smooth: true };
   width.addEventListener("input", () => {
-    if (keep.checked && +width.value > 0) height.value = String(clamp((+width.value * h) / w));
+    if (o.keep && +width.value > 0) height.value = String(clampSide((+width.value * h) / w));
   });
   height.addEventListener("input", () => {
-    if (keep.checked && +height.value > 0) width.value = String(clamp((+height.value * w) / h));
+    if (o.keep && +height.value > 0) width.value = String(clampSide((+height.value * w) / h));
   });
-  return {
-    els: [el("label", { class: "field" }, "Width (px)", width), el("label", { class: "field" }, "Height (px)", height), el("label", { class: "field inline" }, keep, "Keep proportions")],
-    read: () => ({ width: clamp(+width.value), height: clamp(+height.value) }),
-    keep,
-  };
+  return openFrame<ImageSize>({
+    title: "Image size",
+    body: [
+      el(
+        "div",
+        { class: "op-controls" },
+        field("Width", width),
+        field("Height", height),
+        checkbox("Aspect constraint", () => o.keep, (v) => (o.keep = v)),
+        checkbox("Smoothing", () => o.smooth, (v) => (o.smooth = v)),
+      ),
+    ],
+    footer: (close) => [cancelButton(close), button("Apply", () => close({ width: clampSide(+width.value), height: clampSide(+height.value), smooth: o.smooth }), "primary")],
+  }).result;
 }
 
-export function imageSizeDialog(w: number, h: number) {
-  const f = sizeFields(w, h);
-  return modal("Image size", f.els, f.read);
+export interface CanvasSize {
+  width: number;
+  height: number;
+  anchor: number;
 }
 
-export function canvasSizeDialog(w: number, h: number) {
-  const f = sizeFields(w, h);
-  f.keep.checked = false;
+export function canvasSizeDialog(w: number, h: number): Promise<CanvasSize | null> {
+  const width = number(w);
+  const height = number(h);
+  let relative = false;
   let anchor = 4;
+  const relativeSwitch = checkbox("Relative change", () => relative, (on) => {
+    const now = canvasSizeOf(w, h, +width.value, +height.value, !on);
+    relative = on;
+    width.value = String(on ? now.width - w : now.width);
+    height.value = String(on ? now.height - h : now.height);
+  });
   const cells = Array.from({ length: 9 }, (_, i) => {
     const b = el("button", { type: "button", class: i === anchor ? "anchor active" : "anchor", title: "Anchor" });
     b.addEventListener("click", () => {
@@ -55,6 +62,19 @@ export function canvasSizeDialog(w: number, h: number) {
     });
     return b;
   });
-  const grid = el("div", { class: "anchor-grid" }, ...cells);
-  return modal("Canvas size", [...f.els, el("div", { class: "field" }, "Anchor", grid)], () => ({ ...f.read(), anchor }));
+  return openFrame<CanvasSize>({
+    title: "Canvas size",
+    body: [
+      el("div", { class: "op-controls" }, field("Width", width), field("Height", height), relativeSwitch, el("div", { class: "field" }, el("span", { class: "field-label" }, "Anchor"), el("div", { class: "anchor-grid" }, ...cells))),
+    ],
+    footer: (close) => [cancelButton(close), button("Apply", () => close({ ...canvasSizeOf(w, h, +width.value, +height.value, relative), anchor }), "primary")],
+  }).result;
+}
+
+export function largeImageDialog(w: number, h: number): Promise<"fit" | null> {
+  return openFrame<"fit">({
+    title: "Large image",
+    body: [el("p", { class: "dialog-text" }, `This image is ${w} × ${h} px. Editing may be slow at this size.`)],
+    footer: (close) => [button("Keep size", () => close(null)), button(`Resize to ${MAX_SIDE} px`, () => close("fit"), "primary")],
+  }).result;
 }

@@ -1,23 +1,28 @@
 import { addLayer } from "../commands";
-import { newLayer } from "../doc";
+import { rotate } from "../box";
+import { newLayer, type Layer } from "../doc";
 import type { Editor } from "../editor";
 import { normRect } from "../geometry";
 import { button, el, twoTone } from "../ui/controls";
 import { icons } from "../ui/icons";
-import { frameControls, layerTarget } from "../ui/vectorControls";
-import { changeVector, defaultStyles, rendered, renderVector, stateOf, type FrameContent, type Vector } from "../vector";
+import { outlinePicker, type Outline } from "../ui/glyphs";
+import { frameControls, layerTarget, objectActions } from "../ui/vectorControls";
+import { applyState, changeVector, defaultStyles, framedImage, rendered, renderVector, stateOf, type FrameContent, type Vector, type VectorState } from "../vector";
 import { toScreen } from "../view";
-import { choice } from "./select";
 import { hitVector, outlineLayer } from "./textTool";
 import type { Tool, ToolEvent } from "./tool";
 
 type FrameVector = FrameContent & Vector;
 
-const newFrame = (shape: FrameContent["shape"], w: number, h: number): FrameVector => ({
+const newFrame = (outline: Outline, w: number, h: number): FrameVector => ({
   kind: "frame",
-  shape,
+  shape: outline.type,
+  path: outline.path,
   image: null,
   fit: "cover",
+  zoom: 1,
+  panX: 0,
+  panY: 0,
   w,
   h,
   rotation: 0,
@@ -27,14 +32,21 @@ const newFrame = (shape: FrameContent["shape"], w: number, h: number): FrameVect
 });
 
 export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasElement | null>): Tool {
-  const o = { shape: "rect" as FrameContent["shape"] };
+  const o = { outline: { type: "rect", path: "" } as Outline };
   let drag: { a: ToolEvent; b: ToolEvent } | null = null;
+  let pan: { layer: Layer; from: VectorState; origin: ToolEvent } | null = null;
 
   const activeFrame = () => (editor.layer?.vector?.kind === "frame" ? editor.layer : null);
 
+  const frameOf = (layer: Layer | null) => (layer?.vector?.kind === "frame" ? layer.vector : null);
+  const grabbable = (e: ToolEvent) => {
+    const layer = activeFrame();
+    return layer && frameOf(layer)!.image && hitVector(editor, e, "frame") === layer ? layer : null;
+  };
+
   function add(x: number, y: number, w: number, h: number) {
     const doc = editor.doc!;
-    const v = newFrame(o.shape, w, h);
+    const v = newFrame(o.outline, w, h);
     const canvas = renderVector(v);
     const layer = newLayer("Frame", canvas, Math.round(x + w / 2 - canvas.width / 2), Math.round(y + h / 2 - canvas.height / 2));
     layer.vector = v;
@@ -42,14 +54,13 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
     editor.exec(addLayer("Add frame", doc, layer, above));
   }
 
-  async function setImage() {
-    const layer = activeFrame();
+  async function setImage(layer = activeFrame()) {
     const tab = editor.active;
     if (!layer || !tab) return;
     try {
       const image = await pickImage();
       if (!image || layer.vector?.kind !== "frame") return;
-      editor.deliver(tab, changeVector("Set frame image", layer, stateOf(layer), rendered(layer, { ...layer.vector, image })));
+      editor.deliver(tab, changeVector("Set frame image", layer, stateOf(layer), rendered(layer, { ...layer.vector, image, zoom: 1, panX: 0, panY: 0 })));
     } catch (err) {
       editor.notify(`Error: ${(err as Error).message}`);
     }
@@ -64,16 +75,23 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
 
   return {
     addCentered,
+    edit: (layer) => void setImage(layer),
     id: "frame",
     label: "Frame",
     key: "n",
     icon: icons.frame,
     cursor: "crosshair",
-    optionsKey: () => `${activeFrame()?.id ?? "none"}`,
+    optionsKey: () => `${activeFrame()?.id ?? "none"}:${!!frameOf(activeFrame())?.image}`,
+    cursorAt: (e) => (pan ? "grabbing" : grabbable(e) ? "grab" : "crosshair"),
 
     down(e) {
       const doc = editor.doc;
       if (!doc) return;
+      const held = grabbable(e);
+      if (held) {
+        pan = { layer: held, from: stateOf(held), origin: e };
+        return;
+      }
       const hit = hitVector(editor, e, "frame");
       if (hit) {
         doc.activeId = hit.id;
@@ -83,11 +101,27 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
       drag = { a: e, b: e };
     },
     move(e) {
+      if (pan) {
+        const v = pan.from.vector as FrameVector;
+        const [dx, dy] = rotate(e.x - pan.origin.x, e.y - pan.origin.y, (-v.rotation * Math.PI) / 180);
+        const moved = { ...v, panX: v.panX + ((v.flipX ? -1 : 1) * dx) / v.w, panY: v.panY + ((v.flipY ? -1 : 1) * dy) / v.h };
+        const at = framedImage(v.image!.width, v.image!.height, moved);
+        const middle = framedImage(v.image!.width, v.image!.height, { ...v, panX: 0, panY: 0 });
+        applyState(pan.layer, rendered(pan.layer, { ...moved, panX: (at.x - middle.x) / v.w, panY: (at.y - middle.y) / v.h }));
+        editor.requestRender();
+        return;
+      }
       if (!drag) return;
       drag.b = e;
       editor.requestRender();
     },
     up() {
+      if (pan) {
+        const { layer, from } = pan;
+        pan = null;
+        if (layer.vector !== from.vector) editor.record(changeVector("Position frame image", layer, from, stateOf(layer)));
+        return;
+      }
       const d = drag;
       drag = null;
       if (!d) return;
@@ -110,12 +144,15 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
     },
     options() {
       const layer = activeFrame();
-      if (layer) return el("div", { class: "options" }, ...frameControls(layerTarget(editor, layer), setImage));
+      if (layer) {
+        const hint = frameOf(layer)!.image ? [el("span", { class: "hint" }, "Drag the image to position it.")] : [];
+        return el("div", { class: "options" }, ...frameControls(layerTarget(editor, layer), () => setImage()), objectActions(editor, "Add frame", addCentered), ...hint);
+      }
       return el(
         "div",
         { class: "options" },
         button("Add frame", addCentered),
-        choice("Shape", [["rect", "Rectangle"], ["rounded", "Rounded"], ["ellipse", "Ellipse"], ["star", "Star"]], () => o.shape, (v) => (o.shape = v)),
+outlinePicker(true, () => o.outline, (outline) => (o.outline = outline)),
         el("span", { class: "hint" }, "Drag to draw a frame, then Set image."),
       );
     },

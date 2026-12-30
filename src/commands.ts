@@ -1,6 +1,7 @@
 import { context, restoreFrame, type Doc, type Frame, type Layer } from "./doc";
 import type { Rect } from "./geometry";
 import type { Command } from "./history";
+import { forget } from "./origin";
 import { decode, encode, makeSelection, type Selection } from "./selection";
 
 export type Surface = () => HTMLCanvasElement;
@@ -9,11 +10,12 @@ export const pixelsOf = (layer: Layer): Surface => () => layer.canvas;
 export const maskOf = (layer: Layer): Surface => () => layer.mask as HTMLCanvasElement;
 
 export function pixelEdit(label: string, surface: Surface, rect: Rect, before: ImageData, after: ImageData): Command {
-  return {
-    label,
-    undo: () => context(surface()).putImageData(before, rect.x, rect.y),
-    redo: () => context(surface()).putImageData(after, rect.x, rect.y),
+  forget(surface());
+  const put = (data: ImageData) => {
+    forget(surface());
+    context(surface()).putImageData(data, rect.x, rect.y);
   };
+  return { label, undo: () => put(before), redo: () => put(after) };
 }
 
 export function addLayer(label: string, doc: Doc, layer: Layer, index: number): Command {
@@ -31,17 +33,21 @@ export function addLayer(label: string, doc: Doc, layer: Layer, index: number): 
   };
 }
 
-export function deleteLayer(doc: Doc, layer: Layer): Command {
-  const index = doc.layers.indexOf(layer);
+export function deleteLayer(doc: Doc, ...layers: Layer[]): Command {
+  const before = [...doc.layers];
+  const { activeId, picked } = doc;
+  const after = before.filter((l) => !layers.includes(l));
+  const index = Math.min(...layers.map((l) => before.indexOf(l)));
   return {
-    label: "Delete layer",
+    label: layers.length > 1 ? "Delete layers" : "Delete layer",
     redo: () => {
-      doc.layers.splice(index, 1);
-      doc.activeId = doc.layers[Math.min(index, doc.layers.length - 1)].id;
+      doc.layers = [...after];
+      doc.activeId = after[Math.min(index, after.length - 1)].id;
     },
     undo: () => {
-      doc.layers.splice(index, 0, layer);
-      doc.activeId = layer.id;
+      doc.layers = [...before];
+      doc.activeId = activeId;
+      doc.picked = picked;
     },
   };
 }
@@ -55,7 +61,7 @@ export function reorderLayer(doc: Doc, layer: Layer, to: number): Command {
   return { label: to > from ? "Move layer up" : "Move layer down", redo: () => place(to), undo: () => place(from) };
 }
 
-export function setLayerProp<K extends "opacity" | "visible" | "locked" | "name" | "blend">(
+export function setLayerProp<K extends "opacity" | "visible" | "locked" | "link" | "name" | "blend">(
   label: string,
   layer: Layer,
   key: K,

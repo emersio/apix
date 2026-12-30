@@ -1,12 +1,13 @@
 import { pixelEdit, pixelsOf } from "../commands";
 import { context, createCanvas } from "../doc";
 import type { Editor } from "../editor";
-import { histogram, type Img } from "../ops/img";
+import type { Img } from "../ops/img";
 import { PreviewSession, type OpRunner } from "../ops/runner";
 import { cropMask, isEmpty } from "../selection";
 import { defaults, type Op, type Params } from "../ops/types";
-import { button, el } from "./controls";
-import { histogramCanvas } from "./curveEditor";
+import { button, checkbox, el, icon } from "./controls";
+import { cancelButton, openFrame } from "./dialogFrame";
+import { icons } from "./icons";
 import { buildControls, type PickLut } from "./paramControls";
 
 export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: PickLut) {
@@ -67,29 +68,31 @@ export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: P
     session.update(params);
   };
 
-  const sourceImg: Img = { data: before.data, width: w, height: h };
   const built = buildControls(op.params, params, update, {
-    histogram: histogram(sourceImg),
+    source: { data: before.data, width: w, height: h },
     pickLut,
     onError: (message) => (status.textContent = message),
   });
-  const controls = op.histogram ? [histogramCanvas(histogram(sourceImg)), ...built.controls] : built.controls;
 
-  const previewToggle = el("input", { type: "checkbox", checked: true });
-  previewToggle.addEventListener("change", () => {
-    showPreview = previewToggle.checked;
-    editor.requestRender();
-  });
-
-  const dialog = el("dialog", { class: "op-dialog" });
-  const finish = () => {
-    editor.preview = null;
-    dialog.close();
-    dialog.remove();
+  let held = false;
+  const show = () => {
+    showPreview = previewInput.checked && !held;
     editor.requestRender();
   };
+  const previewToggle = checkbox("Preview", () => true, show);
+  const previewInput = previewToggle.querySelector("input")!;
+  const compare = el("button", { type: "button", class: "icon-btn compare", title: "Compare (hold)" }, icon(icons.compare));
+  const hold = (on: boolean) => () => {
+    held = on;
+    show();
+  };
+  compare.addEventListener("pointerdown", (e) => compare.setPointerCapture(e.pointerId));
+  compare.addEventListener("pointerdown", hold(true));
+  for (const type of ["pointerup", "pointercancel", "blur"]) compare.addEventListener(type, hold(false));
+  compare.addEventListener("keydown", (e) => e.key === " " && hold(true)());
+  compare.addEventListener("keyup", hold(false));
 
-  const apply = async () => {
+  const apply = async (close: (result: null) => void) => {
     applyBtn.disabled = true;
     status.textContent = "Working…";
     const result = await session.settled();
@@ -97,35 +100,28 @@ export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: P
       applyBtn.disabled = false;
       return;
     }
+    if (!dialog.isConnected) return;
     commit(result);
-    finish();
+    close(null);
   };
 
-  const reset = () => {
+  const reset = button("Reset", () => {
     built.reset();
     update();
-  };
-
-  const applyBtn = button("Apply", apply, "primary");
-  dialog.append(
-    el("h2", {}, op.label),
-    el("div", { class: "op-controls" }, ...controls),
-    status,
-    el(
-      "div",
-      { class: "row op-footer" },
-      el("label", { class: "field" }, previewToggle, "Preview"),
-      el("span", { class: "spacer" }),
-      button("Reset", reset),
-      button("Cancel", finish),
-      applyBtn,
-    ),
-  );
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    finish();
   });
-  document.body.append(dialog);
-  dialog.showModal();
+
+  let applyBtn: HTMLButtonElement;
+  const { dialog } = openFrame<null>({
+    title: op.label,
+    cls: `op-dialog op-${op.id}`,
+    low: true,
+    body: [el("div", { class: "op-controls" }, ...built.controls), status],
+    lead: [compare, previewToggle, reset],
+    footer: (close) => [cancelButton(close), (applyBtn = button("Apply", () => apply(close), "primary"))],
+    onClose: () => {
+      editor.preview = null;
+      editor.requestRender();
+    },
+  });
   update();
 }

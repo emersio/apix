@@ -7,9 +7,12 @@ import { context, createCanvas, createDoc, newLayer } from "./doc";
 import { withProgress } from "./ai";
 import type { Editor, Tab } from "./editor";
 import { parseCube } from "./ops/curves";
-import { openProject, pngBytes, saveBytes, type SaveFormat } from "./project";
+import { prefs } from "./prefs";
+import { openProject, pngBytes, saveBytes, scaledCopy, type SaveFormat } from "./project";
 import { urlDialog } from "./ui/fileDialogs";
 import { saveDialog, unsavedDialog } from "./ui/saveDialog";
+import { largeImageDialog } from "./ui/sizeDialogs";
+import { MAX_SIDE } from "./ui/sizeMath";
 
 const OPEN_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"];
 const FORMAT_NAMES: Record<SaveFormat, string> = { jpg: "JPEG", png: "PNG", webp: "WebP", pdf: "PDF", ora: "OpenRaster" };
@@ -31,7 +34,9 @@ async function decode(blob: Blob) {
   const canvas = createCanvas(bitmap.width, bitmap.height);
   context(canvas).drawImage(bitmap, 0, 0);
   bitmap.close();
-  return canvas;
+  const side = Math.max(canvas.width, canvas.height);
+  if (side <= MAX_SIDE || !prefs().askResize || (await largeImageDialog(canvas.width, canvas.height)) !== "fit") return canvas;
+  return scaledCopy(canvas, MAX_SIDE);
 }
 
 export function newDocument(editor: Editor, name: string, width: number, height: number, fill: string | null) {

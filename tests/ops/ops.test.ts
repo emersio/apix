@@ -63,7 +63,8 @@ describe("adjustments", () => {
   });
 
   it("maps levels endpoints", () => {
-    const p = { inBlack: 50, gamma: 1, inWhite: 200, outBlack: 0, outWhite: 255 };
+    const p = defaults(op("levels").params);
+    Object.assign(p.levels.rgb, { inBlack: 50, inWhite: 200 });
     expect(px(op("levels").run(solid(1, 1, [50, 125, 200, 255]), p))).toEqual([0, 128, 255, 255]);
   });
 
@@ -269,9 +270,9 @@ describe("selection masking", () => {
 
 describe("lens blur", () => {
   it("keeps a solid mid-tone image unchanged and leaves zero blur alone", () => {
-    const out = lensBlur.run(solid(20, 20, [90, 120, 60, 255]), { radius: 10, bokeh: 100 });
+    const out = lensBlur.run(solid(20, 20, [90, 120, 60, 255]), { ...defaults(lensBlur.params), radius: 10, bokeh: 100 });
     expect(px(out, 210)).toEqual([90, 120, 60, 255]);
     const same = noisy(8, 8);
-    expect(Array.from(lensBlur.run(noisy(8, 8), { radius: 0, bokeh: 50 }).data)).toEqual(Array.from(same.data));
+    expect(Array.from(lensBlur.run(noisy(8, 8), { ...defaults(lensBlur.params), radius: 0, bokeh: 50 }).data)).toEqual(Array.from(same.data));
   });
 });

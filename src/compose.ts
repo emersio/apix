@@ -2,6 +2,8 @@ import { context, createCanvas, type Doc, type Layer } from "./doc";
 
 export interface Preview {
   layerId: number;
+  also?: number[];
+  hidesSelection?: boolean;
   space: "layer" | "doc";
   draw(ctx: CanvasRenderingContext2D, layer: Layer): void;
   mask?: HTMLCanvasElement;
@@ -33,7 +35,7 @@ export function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, preview: 
   }
   const { width: w, height: h } = layer.canvas;
   const s = scratchFor(w, h);
-  const sc = s.getContext("2d") as CanvasRenderingContext2D;
+  const sc = context(s);
   sc.save();
   sc.clearRect(0, 0, w, h);
   if (preview) preview.draw(sc, layer);

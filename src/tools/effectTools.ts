@@ -5,7 +5,10 @@ import type { Img } from "../ops/img";
 import { PreviewSession, type OpRunner } from "../ops/runner";
 import { disperse, falloff } from "../retouch";
 import { cropMask } from "../selection";
-import { button, checkbox, el, segmented, slider } from "../ui/controls";
+import { focusAt, type FocusMode, type FocusShape } from "../focus";
+import { PARTICLES, type Particle } from "../particles";
+import { button, checkbox, el, iconSegmented, popover, section, segmented, slider } from "../ui/controls";
+import { particleChoice } from "../ui/glyphs";
 import { icons } from "../ui/icons";
 import { toScreen } from "../view";
 import { brushCursor } from "./cursor";
@@ -27,8 +30,6 @@ function strokeMask(mask: Uint8Array, w: number, h: number, from: { x: number; y
   for (let k = 1; k <= n; k++) stampMask(mask, w, h, from.x + ((x - from.x) * k) / n, from.y + ((y - from.y) * k) / n, r);
 }
 
-const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-
 interface Session {
   layer: Layer;
   canvas: HTMLCanvasElement;
@@ -44,13 +45,23 @@ function startSession(editor: Editor, current: Session | null): Session | null {
   return { layer, canvas: layer.canvas, position: editor.history.position, before: context(layer.canvas).getImageData(0, 0, w, h) };
 }
 
+type Handle = "center" | "inner" | "outer" | "turn" | "draw";
+
+const FOCUS_MODES: [FocusMode | "brush", string, string][] = [
+  ["symmetric", "Band", icons.focusBand], ["radial", "Radial", icons.focusRadial], ["linear", "One side", icons.focusSide], ["none", "Whole image", icons.focusAll], ["brush", "Brush", icons.brush],
+];
+const HANDLE_REACH = 10;
+const TURN_GAP = 45;
+
 export function focusTool(editor: Editor, runner: OpRunner): Tool {
-  const o = { mode: "radial" as "brush" | "radial" | "linear", blur: 12, bokeh: 30, invert: false, size: 120 };
+  const o = { mode: "symmetric" as FocusMode | "brush", invert: false, size: 120 };
+  const look = { radius: 12, bokeh: 30, kernel: "soft", lights: false, light: "circle", hue: 0, size: 40, quantity: 40, intensity: 60, dual: false };
   let session: Session | null = null;
   let focus: Uint8Array | null = null;
   let preview: PreviewSession | null = null;
   let result: HTMLCanvasElement | null = null;
-  let shape: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  let shape: FocusShape | null = null;
+  let held: Handle | null = null;
   let last: { x: number; y: number } | null = null;
 
   function blurWeights(s: Session) {
@@ -68,22 +79,29 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
   function rerun() {
     if (!session || !preview) return;
     runner.setMask(blurWeights(session));
-    preview.update({ radius: o.blur, bokeh: o.bokeh });
+    preview.update({ ...look });
   }
 
   function shapeFocus(s: Session) {
-    if (!shape) return;
+    if (!shape || o.mode === "brush") return;
     const { width: w, height: h } = s.layer.canvas;
-    const { x0, y0, x1, y1 } = shape;
-    const len = Math.max(1, Math.hypot(x1 - x0, y1 - y0));
-    const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const px = x + 0.5 - x0, py = y + 0.5 - y0;
-        const d = o.mode === "radial" ? Math.hypot(px, py) / len : Math.abs(px * ux + py * uy) / len;
-        focus![y * w + x] = Math.round((1 - smooth((d - 0.5) / 0.5)) * 255);
-      }
-    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) focus![y * w + x] = Math.round(focusAt(o.mode, shape, x + 0.5, y + 0.5) * 255);
+  }
+
+  function spots() {
+    const f = shape!;
+    const { layer } = session!;
+    const at = (away: number, turn = 0) => toScreen(editor.view, f.cx + layer.x + Math.cos(f.angle + turn) * away, f.cy + layer.y + Math.sin(f.angle + turn) * away);
+    const center = at(0);
+    const side = f.angle - Math.PI / 2;
+    return { center, inner: at(f.inner), outer: at(f.outer), turn: { x: center.x + Math.cos(side) * TURN_GAP, y: center.y + Math.sin(side) * TURN_GAP } };
+  }
+
+  function handleAt(e: ToolEvent): Handle {
+    if (!session || !shape || o.mode === "brush" || o.mode === "none") return "draw";
+    const all = spots();
+    const order: (keyof typeof all)[] = o.mode === "radial" ? ["outer", "inner", "center"] : ["turn", "outer", "inner", "center"];
+    return order.find((name) => Math.hypot(all[name].x - e.sx, all[name].y - e.sy) <= HANDLE_REACH) ?? "draw";
   }
 
   function begin() {
@@ -91,7 +109,8 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
     if (!session) return;
     const { width: w, height: h } = session.layer.canvas;
     focus = new Uint8Array(w * h);
-    shape = { x0: w / 2, y0: h / 2, x1: w / 2 + Math.min(w, h) * 0.3, y1: h / 2 };
+    const side = Math.min(w, h);
+    shape = { cx: w / 2, cy: h / 2, angle: o.mode === "radial" ? 0 : Math.PI / 2, inner: side * 0.19, outer: side * 0.38 };
     shapeFocus(session);
     result = createCanvas(w, h);
     const shown = result;
@@ -108,7 +127,7 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
     );
     runner.load({ data: session.before.data.slice(), width: w, height: h }, blurWeights(session));
     editor.preview = { layerId: session.layer.id, space: "layer", draw: (c, l) => c.drawImage(ready ? shown : l.canvas, 0, 0) };
-    preview.update({ radius: o.blur, bokeh: o.bokeh });
+    preview.update({ ...look });
   }
 
   function end() {
@@ -142,41 +161,53 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
     cursor: "crosshair",
     activate: begin,
     deactivate: end,
+    cursorAt: (e) => (o.mode === "none" ? "default" : { center: "move", inner: "grab", outer: "grab", turn: "alias", draw: "crosshair" }[held ?? handleAt(e)]),
     down(e) {
       const fresh = startSession(editor, session);
       if (fresh !== session) begin();
-      if (!session) return;
+      if (!session || !shape || o.mode === "none") return;
       const p = local(e);
       if (o.mode === "brush") {
-        last = null;
         const { width: w, height: h } = session.layer.canvas;
-        strokeMask(focus!, w, h, last, p.x, p.y, o.size / 2);
+        strokeMask(focus!, w, h, null, p.x, p.y, o.size / 2);
         last = p;
         rerun();
-      } else shape = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+        return;
+      }
+      held = handleAt(e);
+      last = p;
     },
     move(e) {
-      if (!session) return;
+      if (!session || !shape || !last) return;
       const p = local(e);
       if (o.mode === "brush") {
-        if (!last) return;
         const { width: w, height: h } = session.layer.canvas;
         strokeMask(focus!, w, h, last, p.x, p.y, o.size / 2);
         last = p;
         rerun();
-      } else if (shape) {
-        shape.x1 = p.x;
-        shape.y1 = p.y;
-        editor.requestRender();
+        return;
       }
+      if (held === "center") {
+        shape = { ...shape, cx: shape.cx + p.x - last.x, cy: shape.cy + p.y - last.y };
+        last = p;
+      } else {
+        const from = held === "draw" ? last : { x: shape.cx, y: shape.cy };
+        const [dx, dy] = [p.x - from.x, p.y - from.y];
+        const away = o.mode === "radial" ? Math.hypot(dx, dy) : Math.max(0, dx * Math.cos(shape.angle) + dy * Math.sin(shape.angle));
+        if (held === "inner") shape = { ...shape, inner: Math.max(1, away), outer: Math.max(shape.outer, away + 1) };
+        else if (held === "outer") shape = { ...shape, outer: Math.max(2, away), inner: Math.min(shape.inner, Math.max(1, away - 1)) };
+        else if (held === "turn") shape = { ...shape, angle: Math.atan2(dy, dx) + Math.PI / 2 };
+        else if (Math.hypot(dx, dy) > 2) shape = { cx: from.x, cy: from.y, angle: Math.atan2(dy, dx), inner: Math.hypot(dx, dy) / 2, outer: Math.hypot(dx, dy) };
+      }
+      editor.requestRender();
     },
     up() {
-      if (!session) return;
-      if (o.mode !== "brush" && shape && Math.hypot(shape.x1 - shape.x0, shape.y1 - shape.y0) > 2) {
+      if (session && held) {
         shapeFocus(session);
         rerun();
       }
       last = null;
+      held = null;
     },
     keydown(e) {
       if (e.key !== "Enter") return false;
@@ -185,50 +216,86 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
     },
     overlay(ctx) {
       if (o.mode === "brush") return brushCursor(ctx, editor, o.size / 2);
-      if (!session || !shape) return;
-      const { layer } = session;
-      const c = toScreen(editor.view, shape.x0 + layer.x, shape.y0 + layer.y);
-      const r = Math.hypot(shape.x1 - shape.x0, shape.y1 - shape.y0) * editor.view.zoom;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
+      if (!session || !shape || o.mode === "none") return;
+      const { center, inner, outer, turn } = spots();
+      ctx.save();
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = "#fff";
-      ctx.beginPath();
+      ctx.shadowColor = "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = 2;
+      const line = (at: { x: number; y: number }, dash: number[]) => {
+        const [nx, ny] = [-Math.sin(shape!.angle) * 9000, Math.cos(shape!.angle) * 9000];
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(at.x - nx, at.y - ny);
+        ctx.lineTo(at.x + nx, at.y + ny);
+        ctx.stroke();
+      };
+      const mirror = (p: { x: number; y: number }) => ({ x: 2 * center.x - p.x, y: 2 * center.y - p.y });
       if (o.mode === "radial") {
-        ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-        ctx.moveTo(c.x + r / 2, c.y);
-        ctx.arc(c.x, c.y, r / 2, 0, Math.PI * 2);
+        for (const [p, dash] of [[inner, [6, 4]], [outer, []]] as const) {
+          ctx.setLineDash([...dash]);
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, Math.hypot(p.x - center.x, p.y - center.y), 0, Math.PI * 2);
+          ctx.stroke();
+        }
       } else {
-        const a = Math.atan2(shape.y1 - shape.y0, shape.x1 - shape.x0);
-        const nx = -Math.sin(a) * 4000, ny = Math.cos(a) * 4000;
-        for (const k of [-1, -0.5, 0.5, 1]) {
-          const ox = Math.cos(a) * r * k, oy = Math.sin(a) * r * k;
-          ctx.moveTo(c.x + ox - nx, c.y + oy - ny);
-          ctx.lineTo(c.x + ox + nx, c.y + oy + ny);
+        line(inner, [6, 4]);
+        line(outer, []);
+        if (o.mode === "symmetric") {
+          line(mirror(inner), [6, 4]);
+          line(mirror(outer), []);
         }
       }
-      ctx.stroke();
       ctx.setLineDash([]);
+      for (const p of o.mode === "radial" ? [center, inner, outer] : [center, inner, outer, turn]) {
+        ctx.fillStyle = p === center ? "#444" : "#999";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     },
+    optionsKey: () => o.mode,
     options() {
+      const set = (patch: Partial<typeof look>) => {
+        Object.assign(look, patch);
+        rerun();
+      };
+      const mode = iconSegmented(FOCUS_MODES, () => o.mode, (v) => {
+        o.mode = v;
+        if (session && shape) {
+          if (v === "brush") focus!.fill(0);
+          else {
+            shape = { ...shape, angle: v === "radial" ? 0 : shape.angle || Math.PI / 2 };
+            shapeFocus(session);
+          }
+          rerun();
+        }
+        editor.changed();
+      });
+      const kernels: [string, string][] = [["soft", "Soft"], ["circle", "Circle"], ["square", "Square"], ["hexagon", "Hexagon"], ["cross", "Cross"]];
+      const bokeh = popover("Bokeh", () => [
+        el("h3", {}, "Blur shape"),
+        segmented(kernels, () => look.kernel, (kernel) => set({ kernel })),
+        slider("Glow", 0, 100, () => look.bokeh, (v) => set({ bokeh: v }), "%").el,
+        section("Lights", () => look.lights, (lights) => set({ lights }), () => [
+          particleChoice(PARTICLES.map(([id]) => id), () => look.light, (light) => set({ light })),
+          slider("Color", -180, 180, () => look.hue, (hue) => set({ hue }), "°").el,
+          slider("Size", 1, 100, () => look.size, (size) => set({ size })).el,
+          slider("Quantity", 1, 100, () => look.quantity, (quantity) => set({ quantity })).el,
+          slider("Intensity", 0, 100, () => look.intensity, (intensity) => set({ intensity }), "%").el,
+          checkbox("Dual tone", () => look.dual, (dual) => set({ dual })),
+        ]),
+      ]);
       return el(
         "div",
         { class: "options" },
-        el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), segmented([["radial", "Radial"], ["linear", "Linear"], ["brush", "Brush"]], () => o.mode, (v) => {
-          o.mode = v;
-          if (session && v === "brush") {
-            focus!.fill(0);
-            rerun();
-          }
-        })),
-        slider("Size", 4, 1000, () => o.size, (v) => (o.size = v), "px").el,
-        slider("Blur", 0, 100, () => o.blur, (v) => {
-          o.blur = v;
-          rerun();
-        }, "px").el,
-        slider("Bokeh", 0, 100, () => o.bokeh, (v) => {
-          o.bokeh = v;
-          rerun();
-        }, "%").el,
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), mode),
+        ...(o.mode === "brush" ? [slider("Size", 4, 1000, () => o.size, (v) => (o.size = v), "px").el] : []),
+        slider("Blur", 0, 100, () => look.radius, (v) => set({ radius: v }), "px").el,
+        bokeh,
         checkbox("Invert", () => o.invert, (v) => {
           o.invert = v;
           rerun();
@@ -244,7 +311,7 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
 }
 
 export function disperseTool(editor: Editor): Tool {
-  const o = { mode: "mask" as "mask" | "effect", size: 50, angle: 0, distance: 200, piece: 6, amount: 80 };
+  const o = { mode: "mask" as "mask" | "effect", size: 50, angle: 0, distance: 200, piece: 6, amount: 80, shape: "square" as Particle, spread: 20, shrink: true, hollow: false };
   let session: Session | null = null;
   let mask: Uint8Array | null = null;
   let shown: HTMLCanvasElement | null = null;
@@ -269,7 +336,7 @@ export function disperseTool(editor: Editor): Tool {
     const src: Img = { data: session.before.data, width: w, height: h };
     let out: Uint8ClampedArray;
     if (o.mode === "effect") {
-      effect = disperse(src, mask, { angle: o.angle, distance: o.distance, size: o.piece, amount: o.amount });
+      effect = disperse(src, mask, { angle: o.angle, distance: o.distance, size: o.piece, amount: o.amount, shape: o.shape, spread: o.spread, shrink: o.shrink, hollow: o.hollow });
       out = effect.data;
     } else {
       out = new Uint8ClampedArray(src.data);
@@ -300,6 +367,7 @@ export function disperseTool(editor: Editor): Tool {
     if (o.mode !== "effect") {
       o.mode = "effect";
       draw();
+      editor.changed();
     }
     if (!effect) return;
     const s = session;
@@ -345,23 +413,37 @@ export function disperseTool(editor: Editor): Tool {
     overlay: (ctx) => {
       if (o.mode === "mask") brushCursor(ctx, editor, o.size / 2);
     },
+    optionsKey: () => o.mode,
     options() {
-      const effectOnly = (control: HTMLElement) => {
-        control.addEventListener("input", draw);
-        return control;
-      };
+      const live = (label: string, min: number, max: number, key: "angle" | "distance" | "piece" | "amount" | "spread", unit: string) =>
+        slider(label, min, max, () => o[key], (v) => {
+          o[key] = v;
+          draw();
+        }, unit).el;
+      const flag = (label: string, key: "shrink" | "hollow") =>
+        checkbox(label, () => o[key], (on) => {
+          o[key] = on;
+          draw();
+        });
+      const shape = particleChoice(PARTICLES.map(([id]) => id), () => o.shape, (v) => {
+        o.shape = v;
+        draw();
+      });
+      const effect = [
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Shape"), shape),
+        live("Direction", -180, 180, "angle", "°"),
+        live("Distance", 0, 2000, "distance", "px"),
+        popover("Options", () => [live("Pieces", 1, 60, "piece", "px"), live("Amount", 0, 100, "amount", "%"), live("Spread", -100, 100, "spread", "%"), flag("Shrink", "shrink"), flag("Hollow", "hollow")]),
+      ];
       return el(
         "div",
         { class: "options" },
         el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), segmented([["mask", "Mask"], ["effect", "Effect"]], () => o.mode, (v) => {
           o.mode = v;
           draw();
+          editor.changed();
         })),
-        slider("Size", 4, 1000, () => o.size, (v) => (o.size = v), "px").el,
-        effectOnly(slider("Direction", -180, 180, () => o.angle, (v) => (o.angle = v), "°").el),
-        effectOnly(slider("Distance", 0, 2000, () => o.distance, (v) => (o.distance = v), "px").el),
-        effectOnly(slider("Pieces", 1, 60, () => o.piece, (v) => (o.piece = v), "px").el),
-        effectOnly(slider("Amount", 0, 100, () => o.amount, (v) => (o.amount = v), "%").el),
+        ...(o.mode === "mask" ? [slider("Size", 4, 1000, () => o.size, (v) => (o.size = v), "px").el] : effect),
         button("Reset", () => {
           end();
           begin();
