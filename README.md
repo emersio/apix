@@ -4,7 +4,7 @@ Apix is a free image editor for Windows, macOS and Linux, with layers, filters a
 
 <picture>
   <source srcset="website/screenshots/apix-dark.png" media="(prefers-color-scheme: dark)">
-  <img src="website/screenshots/apix-light.png" width="1440" alt="Apix with a six-layer landscape open: tools on the left, the canvas in the middle, and the Navigator, Layers and History panels on the right.">
+  <img src="website/screenshots/apix-light.png" width="1440" alt="Apix with a six-layer landscape open: tools on the left, the canvas in the middle, and the Navigate, Layers and History panels on the right.">
 </picture>
 
 - On Windows, get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NRCSG04R2SC).
@@ -19,15 +19,18 @@ Apix is a free image editor for Windows, macOS and Linux, with layers, filters a
 
 ## What it does
 
-- **Layers that stay editable.** Each layer has its own mask, opacity and blend mode, with 15 modes beyond Normal. Text,
-  shapes and frames can still be edited after you save and reopen.
+- **Layers that stay editable.** Each layer has its own mask, opacity and blend mode, with 15 modes beyond Normal. Layers
+  can be locked in place or linked to move together, and text, shapes and frames can still be edited after you save and
+  reopen.
 - **26 tools.** Select, crop, cut out, heal, clone, liquify, dodge and burn, paint, fill, draw with the pen, add text and
   more.
 - **21 adjustments and 37 filters.** Curves, levels, color balance and lookup tables; blurs, sharpening, dehaze, bloom,
   halftone and the rest.
+- **52 ready-made effects.** The Effect library previews each one on your own image.
 - **On-device AI.** Select a subject, mask it, cut it out, split a photo into subject and background layers, or enlarge
   an image up to 8×.
-- **Generative fill and expand.** These work with an image-editing provider you choose, using your own key.
+- **Generative fill, generative expand and the AI prompt.** These work with an image-editing provider you choose, using
+  your own key.
 - **Open formats.** Projects save as [OpenRaster](https://www.openraster.org) (`.ora`). Finished images save as JPG,
   PNG, WebP or PDF.
 
@@ -42,8 +45,8 @@ remove any of them in Edit → Preferences.
 | [BiRefNet](https://huggingface.co/onnx-community/BiRefNet-ONNX) | The same, at higher quality | 490 MB |
 | [RealPLKSR 2× and 4×](https://huggingface.co/darktable-org/upscale-realplksr-onnx) | Enlarging images | 30 MB each |
 
-Generative fill and expand need a provider with an OpenAI-compatible `/images/edits` endpoint. Set its address, model
-and key in Edit → Preferences.
+Generative fill, generative expand and the AI prompt need a provider with an OpenAI-compatible `/images/edits`
+endpoint. Set its address, model and key in Edit → Preferences.
 
 ## Development
 

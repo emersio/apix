@@ -19,7 +19,7 @@
       <li>Select subject, AI Auto Mask and Cutout find the subject of a photo and select it, mask it or cut it out</li>
       <li>AI extract layers splits a photo into subject and background layers, with the gap filled</li>
       <li>Super scale enlarges an image 2×, 3×, 4× or 8×</li>
-      <li>Generative fill and expand work with an image-editing provider you choose, using your own key</li>
+      <li>Generative fill, generative expand and the AI prompt work with an image-editing provider you choose, using your own key</li>
     </ul>
     <p>
       Each AI model downloads once, when you choose, and is checked against a fixed hash before use.
