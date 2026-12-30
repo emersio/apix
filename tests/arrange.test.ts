@@ -183,6 +183,20 @@ describe("several layers", () => {
     expect(doc.layers[0].link).not.toBeNull();
   });
 
+  it("measures text and shapes by their own box, not by the room around it for effects", () => {
+    const padded = layer(2, 300, { y: 300, vector: { kind: "shape", w: 40, h: 20, rotation: 0 } as Layer["vector"] });
+    Object.assign(padded.canvas, { width: 200, height: 200 });
+    const { doc, tool } = setup([layer(1, 0), padded]);
+    pick(doc, [1, 2]);
+    expect(tool.cursorAt!(at(420, 410))).toContain("resize");
+    expect(tool.cursorAt!(at(500, 500))).not.toContain("resize");
+    pick(doc, [1]);
+    drag(tool, at(600, 600), at(480, 480));
+    expect(picked(doc).map((l) => l.id)).toEqual([1]);
+    drag(tool, at(600, 600), at(410, 405));
+    expect(picked(doc).map((l) => l.id)).toEqual([2]);
+  });
+
   it("deletes the picked layers but always keeps one", () => {
     const { doc, editor, done } = setup([layer(1, 0), layer(2, 100), layer(3, 200)]);
     pick(doc, [1, 2]);
