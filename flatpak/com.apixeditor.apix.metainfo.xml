@@ -68,6 +68,20 @@
   </supports>
 
   <releases>
+    <release version="1.3.0" date="2026-12-30">
+      <description>
+        <p>Apix has a new interface: redrawn icons, new panels and dialogs, four workspace shades from dark to light, and sixteen accent colors.</p>
+        <ul>
+          <li>Arrange has a transform box with snapping guides, and moves or resizes several layers at once. Layers can be linked, or locked in position; opened images start as a locked Background.</li>
+          <li>Brushes have softness, flow, a tip you can turn and flatten, pen pressure, mirroring and scatter. Color, gradient and brush pickers are new.</li>
+          <li>Text can be curved, warped and outlined, or sit on a background. Shapes come from a library, and both can be filled with a gradient.</li>
+          <li>The Effect library adds 52 ready-made effects. The lasso has a magnetic mode, and Crop can straighten an image.</li>
+          <li>The AI prompt changes the selection or the whole image, with an image-editing provider you choose and your own key.</li>
+          <li>Healing, cloning, Liquify, automatic adjustment, noise and blur give better results, and painting on large images is much faster.</li>
+        </ul>
+        <p>Ctrl+E now makes a new image. Merge down is Ctrl+6. Projects from earlier versions open as before.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-23">
       <description>
         <p>Apix now runs on Macs with Apple Silicon, on macOS 14 or later, installed with Homebrew. This is its first Mac version, so please report anything that looks or works wrong.</p>
