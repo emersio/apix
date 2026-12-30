@@ -48,10 +48,10 @@ export function flipImage(editor: Editor, axis: Axis) {
   editor.exec({ label: "Flip image", redo: () => flipDoc(doc, axis), undo: () => flipDoc(doc, axis) });
 }
 
-export function resizeImage(editor: Editor, width: number, height: number) {
+export function resizeImage(editor: Editor, width: number, height: number, smooth: boolean) {
   const doc = editor.doc;
   if (!doc || (width === doc.width && height === doc.height)) return;
-  transformDoc(editor, "Image size", width, height, width / doc.width, height / doc.height, 0, 0);
+  transformDoc(editor, "Image size", width, height, width / doc.width, height / doc.height, 0, 0, new Map(), smooth);
 }
 
 export function transformDoc(
@@ -64,12 +64,14 @@ export function transformDoc(
   ox: number,
   oy: number,
   pixels: Map<Layer, HTMLCanvasElement> = new Map(),
+  smooth = true,
 ) {
   const doc = editor.doc;
   if (!doc) return;
   const scale = (c: HTMLCanvasElement) => {
     const out = createCanvas(Math.max(1, Math.round(c.width * sx)), Math.max(1, Math.round(c.height * sy)));
     const ctx = context(out);
+    ctx.imageSmoothingEnabled = smooth;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(c, 0, 0, out.width, out.height);
     return out;

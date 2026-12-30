@@ -1,6 +1,7 @@
 import { hexOf, hsvOf, hsvToRgb, parseHex } from "../color";
 import { hexToRgb } from "../ops/img";
 import { button, el, icon } from "./controls";
+import { cancelButton, openFrame } from "./dialogFrame";
 import { icons } from "./icons";
 
 const RECENT_KEY = "apix.colors";
@@ -129,28 +130,21 @@ export function openColor(initial: string, live: (hex: string) => void = () => {
     return b;
   });
 
-  const dialog = el("dialog", { class: "color-dialog" });
-  return new Promise((resolve) => {
-    const close = (result: string | null) => {
-      dialog.close();
-      dialog.remove();
-      if (result) rememberColor(result);
-      resolve(result);
-    };
-    dialog.append(
-      el("h2", {}, "Color picker"),
+  const { dialog, close, result } = openFrame<string>({
+    title: "Color picker",
+    cls: "color-dialog",
+    body: [
       el("div", { class: "color-body" }, area.square, area.hue, el("div", { class: "color-side" }, swatch, el("div", { class: "color-values" }, ...values.map((v) => v.box)), el("label", { class: "color-value" }, "HEX:", hexInput))),
-      el("div", { class: "row end" }, el("div", { class: "color-recents" }, ...recent), button("Cancel", () => close(null)), button("OK", () => close(hex), "primary")),
-    );
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close(null);
-    });
-    dialog.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") close(hex);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
+    ],
+    lead: [el("div", { class: "color-recents" }, ...recent)],
+    footer: (close) => [cancelButton(close), button("OK", () => close(hex), "primary")],
+  });
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") close(hex);
+  });
+  return result.then((picked) => {
+    if (picked) rememberColor(picked);
+    return picked;
   });
 }
 

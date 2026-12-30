@@ -1,39 +1,41 @@
 import { curveLut } from "../ops/curves";
-import type { CurveSet, Point } from "../ops/types";
+import { histogram, type Img } from "../ops/img";
+import type { Channel, CurveSet, Point } from "../ops/types";
 import { el } from "./controls";
+import { CHANNEL_DOTS, dotChoice } from "./dots";
 
 const SIZE = 256;
 const HIT = 7;
-const CHANNEL_COLORS: Record<keyof CurveSet, string> = { rgb: "#e6e6ea", r: "#ff6b6b", g: "#6bdc8b", b: "#6ba8ff" };
 
-export function drawHistogram(ctx: CanvasRenderingContext2D, hist: Uint32Array, w: number, h: number) {
-  const max = Math.log1p(Math.max(...hist));
-  ctx.fillStyle = "rgba(255,255,255,0.14)";
+export function channelHistogram(source: Img, channel: Channel) {
+  if (channel === "rgb") return histogram(source);
+  const c = { r: 0, g: 1, b: 2 }[channel];
+  const out = new Uint32Array(256);
+  for (let i = 0; i < source.data.length; i += 4) if (source.data[i + 3]) out[source.data[i + c]]++;
+  return out;
+}
+
+export function drawHistogram(ctx: CanvasRenderingContext2D, hist: Uint32Array, w: number, h: number, color: string) {
+  const max = Math.log1p(Math.max(...hist)) || 1;
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = color;
   for (let v = 0; v < 256; v++) {
     const bh = (Math.log1p(hist[v]) / max) * h;
     ctx.fillRect((v / 256) * w, h - bh, w / 256 + 0.5, bh);
   }
+  ctx.restore();
 }
 
-export function histogramCanvas(hist: Uint32Array) {
-  const c = el("canvas", { class: "histogram", width: SIZE, height: 80 });
-  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
-  ctx.fillStyle = "#141518";
-  ctx.fillRect(0, 0, SIZE, 80);
-  drawHistogram(ctx, hist, SIZE, 80);
-  return c;
-}
-
-export function curveEditor(curves: CurveSet, hist: Uint32Array, onChange: () => void) {
-  let channel: keyof CurveSet = "rgb";
+export function curveEditor(curves: CurveSet, source: Img, onChange: () => void) {
+  let channel: Channel = "rgb";
   let drag: number | null = null;
   const dpr = window.devicePixelRatio;
   const canvas = el("canvas", { class: "curve-canvas", width: SIZE * dpr, height: SIZE * dpr });
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-  const picker = el("select");
-  for (const [v, label] of [["rgb", "RGB"], ["r", "Red"], ["g", "Green"], ["b", "Blue"]]) picker.append(el("option", { value: v }, label));
-  picker.addEventListener("change", () => {
-    channel = picker.value as keyof CurveSet;
+  const colorOf = () => CHANNEL_DOTS.find(([id]) => id === channel)![2];
+  const dots = dotChoice(CHANNEL_DOTS, () => channel, (next) => {
+    channel = next as Channel;
     draw();
   });
 
@@ -43,7 +45,7 @@ export function curveEditor(curves: CurveSet, hist: Uint32Array, onChange: () =>
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#141518";
     ctx.fillRect(0, 0, SIZE, SIZE);
-    drawHistogram(ctx, hist, SIZE, SIZE);
+    drawHistogram(ctx, channelHistogram(source, channel), SIZE, SIZE, colorOf());
     ctx.strokeStyle = "rgba(255,255,255,0.08)";
     ctx.beginPath();
     for (const f of [0.25, 0.5, 0.75]) {
@@ -56,7 +58,7 @@ export function curveEditor(curves: CurveSet, hist: Uint32Array, onChange: () =>
     ctx.lineTo(SIZE, 0);
     ctx.stroke();
     const lut = curveLut(pts());
-    ctx.strokeStyle = CHANNEL_COLORS[channel];
+    ctx.strokeStyle = colorOf();
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     for (let x = 0; x < 256; x++) {
@@ -65,7 +67,7 @@ export function curveEditor(curves: CurveSet, hist: Uint32Array, onChange: () =>
       else ctx.lineTo(x + 0.5, y);
     }
     ctx.stroke();
-    ctx.fillStyle = CHANNEL_COLORS[channel];
+    ctx.fillStyle = colorOf();
     for (const [x, y] of pts()) ctx.fillRect(x - 3.5, SIZE - 1 - y - 3.5, 7, 7);
   }
 
@@ -122,7 +124,7 @@ export function curveEditor(curves: CurveSet, hist: Uint32Array, onChange: () =>
 
   draw();
   return {
-    el: el("div", { class: "curve-editor" }, el("label", { class: "field" }, "Channel", picker), canvas, el("p", { class: "hint" }, "Click to add a point, drag to shape, double-click to remove.")),
-    redraw: draw,
+    el: el("div", { class: "channel-editor" }, dots.el, el("div", { class: "curve-editor" }, canvas, el("p", { class: "hint" }, "Click to add a point, drag to shape, double-click to remove."))),
+    sync: draw,
   };
 }

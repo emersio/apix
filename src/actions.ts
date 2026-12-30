@@ -2,20 +2,22 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { addLayer, reorderLayer } from "./commands";
 import { context, createCanvas, newLayer } from "./doc";
 import type { Editor } from "./editor";
-import { clear, copy, cut, cutLayer, fill, flipLayer, hasFreshClip, pasteInternal, rotateLayer, selectionToLayer, stroke } from "./edit";
+import { clear, copy, cut, cutLayer, fill, flipLayer, hasFreshClip, layerIsEmpty, pasteInternal, rotateLayer, selectionToLayer, stroke } from "./edit";
 import { canvasSize, changeBackground, cropToSelection, flipImage, resizeImage, rotateImage, trim } from "./image";
 import { canMergeDown, deleteLayers, duplicate, flattenImage, mergeDown, mergeVisible } from "./layers";
 import { addMask, applyMask, extractMask, invertLayerMask, maskToSelection, removeMask, selectionToMask } from "./masks";
 import { isMac, keyLabel } from "./keys";
 import { closeTabs, importBlob, openImage, openUrl, printImage, quickExportImage, quickExportLayer, saveDocument } from "./io";
-import { color, range, select, type Op } from "./ops/types";
+import type { Op } from "./ops/types";
 import { cropMask, decode, encode, invertMask } from "./selection";
 import { changeVector, stateOf } from "./vector";
-import { formDialog } from "./ui/formDialog";
+import { flatten } from "./compose";
+import { openCanvasColor } from "./ui/fillPicker";
+import { fillDialog, strokeDialog } from "./ui/paintDialogs";
 import { canvasSizeDialog, imageSizeDialog } from "./ui/sizeDialogs";
 import { cover, nextZoom, zoomAt } from "./view";
 import { autoMask, extractLayers, generativeExpand, providerOrSetup, selectSubject, smartResize, superScale } from "./aiFeatures";
-import { expandDialog, generativeFillDialog, smartResizeDialog, superScaleDialog } from "./ui/aiDialogs";
+import { expandDialog, promptDialog, smartResizeDialog, superScaleDialog } from "./ui/aiDialogs";
 import { preferencesDialog } from "./ui/preferences";
 import type { Dock } from "./ui/dock";
 
@@ -159,8 +161,10 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       keys: ["Shift+F5"],
       enabled: hasLayer,
       run: async () => {
-        const v = await formDialog("Fill", [color("color", "Color", "#000000"), range("opacity", "Opacity", 1, 100, 100, "%")], { color: editor.primary });
-        if (v) fill(editor, v.color, v.opacity);
+        const layer = editor.pixelLayer("Fill");
+        if (!layer) return;
+        const v = await fillDialog(editor.primary, editor.editingMask, !layerIsEmpty(layer));
+        if (v) fill(editor, v);
       },
     },
     stroke: {
@@ -168,16 +172,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       opens: true,
       enabled: () => hasSelection() && hasLayer(),
       run: async () => {
-        const v = await formDialog(
-          "Stroke",
-          [
-            color("color", "Color", "#000000"),
-            range("width", "Width", 1, 250, 4, "px"),
-            select("position", "Position", [["inside", "Inside"], ["center", "Center"], ["outside", "Outside"]], "center"),
-          ],
-          { color: editor.primary },
-        );
-        if (v) stroke(editor, v.color, v.width, v.position);
+        const v = await strokeDialog(editor.primary);
+        if (v) stroke(editor, v);
       },
     },
     freeTransform: { label: "Free transform", opens: true, keys: ["Ctrl+R", "Ctrl+T"], enabled: hasLayer, run: () => (hasSelection() ? editor.pixelLayer("Transform") : editor.unlocked("transform it")) && startTransform("free") },
@@ -195,7 +191,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         const doc = editor.doc;
         if (!doc) return;
         const v = await imageSizeDialog(doc.width, doc.height);
-        if (v) resizeImage(editor, v.width, v.height);
+        if (v) resizeImage(editor, v.width, v.height, v.smooth);
       },
     },
     canvasSize: {
@@ -217,12 +213,14 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       run: async () => {
         const doc = editor.doc;
         if (!doc) return;
-        const v = await formDialog(
-          "Canvas background",
-          [select("kind", "Background", [["color", "Color"], ["none", "None (transparent)"]]), color("color", "Color", "#ffffff")],
-          { kind: doc.background ? "color" : "none", color: doc.background ?? "#ffffff" },
-        );
-        if (v) changeBackground(editor, v.kind === "color" ? v.color : null);
+        const before = doc.background;
+        const picked = await openCanvasColor(before, (next) => {
+          doc.background = next;
+          editor.requestRender();
+        });
+        doc.background = before;
+        if (picked) changeBackground(editor, picked.fill as string | null);
+        else editor.changed();
       },
     },
     rotateLeft: { label: "Rotate left / ccw", enabled: hasDoc, run: () => rotateImage(editor, "ccw") },
@@ -282,13 +280,14 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     preferences: { label: "Preferences", opens: true, enabled: always, run: () => guard(preferencesDialog()) },
+    aiPrompt: { label: "AI prompt", opens: true, enabled: hasDoc, run: () => promptDialog(editor, "AI prompt") },
     generativeFill: {
       label: "AI Generative fill",
       opens: true,
       enabled: () => hasSelection() && hasLayer(),
       run: () => {
         const tab = editor.active;
-        guard(providerOrSetup("AI Generative fill").then((ok) => ok && editor.active === tab && generativeFillDialog(editor)));
+        guard(providerOrSetup("AI Generative fill").then((ok) => ok && editor.active === tab && promptDialog(editor, "AI Generative fill")));
       },
     },
     smartResize: {
@@ -298,7 +297,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       run: async () => {
         const doc = editor.doc;
         if (!doc) return;
-        const v = await smartResizeDialog(doc.width, doc.height);
+        const v = await smartResizeDialog(flatten(doc, null));
         if (v) smartResize(editor, v.width, v.height, v.method, v.rotate);
       },
     },
@@ -360,7 +359,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         guard(win.isFullscreen().then((on) => win.setFullscreen(!on)));
       },
     },
-    theme: { label: "Change theme / colors", enabled: always, run: () => guard(preferencesDialog()) },
+    theme: { label: "Change theme / colors", enabled: always, run: () => guard(preferencesDialog("theme")) },
   } satisfies Record<string, Action>;
 }
 

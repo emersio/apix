@@ -7,6 +7,7 @@ import type { Editor } from "../editor";
 import { intersect, union, type Rect } from "../geometry";
 import type { Command } from "../history";
 import { deleteLayers, duplicate } from "../layers";
+import { prefs, setPref } from "../prefs";
 import { layersAt, movable, pick, picked, togglePick } from "../picked";
 import { cropMask, isEmpty, makeSelection, maskCanvas } from "../selection";
 import { snapMove, type Guide } from "../snap";
@@ -39,7 +40,7 @@ type Gesture =
 const boundsOf = (l: Layer): Rect => ({ x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height });
 
 export function moveTool(editor: Editor, startTransform: (mode: "free" | "distort") => void = () => {}): Tool {
-  const o = { aspect: "fixed" as "fixed" | "free", auto: true, guides: true, snap: true, smooth: true };
+  const o = { aspect: "fixed" as "fixed" | "free", auto: true };
   let gesture: Gesture | null = null;
   let guides: Guide[] = [];
   let fields: Record<"x" | "y" | "w" | "h", HTMLInputElement> | null = null;
@@ -98,7 +99,7 @@ export function moveTool(editor: Editor, startTransform: (mode: "free" | "distor
   }
 
   function commitBoxes(label: string, boxes: { layer: Layer; box: Box }[]) {
-    const commands = boxes.map(({ layer, box }) => placed(label, layer, box, o.smooth));
+    const commands = boxes.map(({ layer, box }) => placed(label, layer, box, prefs().smooth));
     if (commands.some((c) => !c)) return editor.notify("The transformed layer would be too small or too large.");
     editor.exec(commands.length === 1 ? commands[0]! : compound(label, commands as Command[]));
   }
@@ -151,7 +152,7 @@ export function moveTool(editor: Editor, startTransform: (mode: "free" | "distor
       space: "doc",
       draw(ctx, layer) {
         const part = parts.find((p) => p.layer === layer)!;
-        part.draw(ctx, within(g.start, g.now, part.box), o.smooth);
+        part.draw(ctx, within(g.start, g.now, part.box), prefs().smooth);
       },
     };
   }
@@ -226,8 +227,8 @@ export function moveTool(editor: Editor, startTransform: (mode: "free" | "distor
 
   function settings() {
     const b = el("button", { type: "button", class: "gear", title: "Tool settings" }, icon(icons.gear), icon(icons.chevronDown));
-    const flag = (label: string, key: "auto" | "guides" | "snap" | "smooth") => checkbox(label, () => o[key], (v) => (o[key] = v));
-    popup(b, () => [el("h3", {}, "Tool settings"), flag("Auto select layer", "auto"), flag("Show guides", "guides"), flag("Snap to guides", "snap"), flag("Smooth scaling", "smooth")], "popover tool-settings");
+    const flag = (label: string, key: "guides" | "snap" | "smooth") => checkbox(label, () => prefs()[key], (v) => setPref(key, v));
+    popup(b, () => [el("h3", {}, "Tool settings"), checkbox("Auto select layer", () => o.auto, (v) => (o.auto = v)), flag("Show guides", "guides"), flag("Snap to guides", "snap"), flag("Smooth scaling", "smooth")], "popover tool-settings");
     return b;
   }
 
@@ -369,8 +370,8 @@ export function moveTool(editor: Editor, startTransform: (mode: "free" | "distor
       else {
         const doc = editor.doc!;
         const at = { ...g.bounds, x: g.bounds.x + dx, y: g.bounds.y + dy };
-        const s = snapMove(at, g.others, { w: doc.width, h: doc.height }, o.snap ? SNAP_REACH / editor.view.zoom : 0);
-        guides = o.guides ? s.guides : [];
+        const s = snapMove(at, g.others, { w: doc.width, h: doc.height }, prefs().snap ? SNAP_REACH / editor.view.zoom : 0);
+        guides = prefs().guides ? s.guides : [];
         g.layers.forEach((l, i) => {
           l.x = Math.round(g.from[i].x + dx + s.dx);
           l.y = Math.round(g.from[i].y + dy + s.dy);

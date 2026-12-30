@@ -64,4 +64,12 @@ export const icons = {
   lassoMagnetic: '<path fill="none" stroke="currentColor" stroke-width="4" d="M6 3.500v8.500a6 6 0 0 0 12 0V3.500"/><path fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5" d="M3.500 7.200h5M15.500 7.200h5"/>',
   transform: '<path fill="none" stroke="currentColor" stroke-width="1.8" d="M5 5h14v14H5z"/><path d="M2.500 2.500h5v5h-5zM16.500 2.500h5v5h-5zM2.500 16.500h5v5h-5zM16.500 16.500h5v5h-5z"/>',
   distort: '<path fill="none" stroke="currentColor" stroke-width="1.8" d="M7 5h12l-3 14H5z"/><path d="M4.500 2.500h5v5h-5zM16.500 2.500h5v5h-5zM2.500 16.500h5v5h-5zM13.500 16.500h5v5h-5z"/>',
+  compare: '<path fill="none" stroke="currentColor" stroke-width="2" d="M3.5 5h17v14h-17z"/><path d="M12 5h8.5v14H12z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M12 2.5v19"/>',
+  photo: '<path fill="none" stroke="currentColor" stroke-width="2" d="M3 5h18v14H3z"/><path d="M5.200 17 9.800 10.500l3 3.900 2.500-2.900 3.500 5.500zM14 9a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0z"/>',
+  phone: '<path fill="none" stroke="currentColor" stroke-width="2" d="M7 2.500h10A1.500 1.500 0 0 1 18.500 4v16a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 20V4A1.500 1.500 0 0 1 7 2.500z"/><path d="M5.500 17h13v2.500h-13z"/>',
+  browser: '<path fill="none" stroke="currentColor" stroke-width="2" d="M3 4.500h18v15H3z"/><path d="M3 4.500h18v4.500H3zM6 11.500h12v1.800H6zM6 15h8v1.800H6z"/>',
+  play: '<path fill="none" stroke="currentColor" stroke-width="2" d="M3.500 4h17v16h-17z"/><path d="M9.500 7.800 16 12l-6.500 4.200z"/>',
+  sparkle: '<path d="M10 3.500c.8 5 2.700 6.900 7.700 7.700-5 .8-6.900 2.700-7.700 7.700-.8-5-2.700-6.900-7.700-7.700 5-.8 6.900-2.700 7.700-7.700zM18.800 2.200c.3 2 1.100 2.800 3.100 3.100-2 .3-2.800 1.100-3.100 3.100-.3-2-1.100-2.800-3.100-3.100 2-.3 2.800-1.100 3.100-3.100zM18.300 15.800c.3 2 1.100 2.800 3.100 3.100-2 .3-2.800 1.100-3.100 3.100-.3-2-1.100-2.800-3.100-3.100 2-.3 2.800-1.100 3.100-3.100z"/>',
+  imageNew: '<path fill="none" stroke="currentColor" stroke-width="1.4" d="M2.500 4.500h19v15h-19z"/><path fill="none" stroke="currentColor" stroke-width="1.4" d="M12 8.800v6.400M8.800 12h6.400"/>',
+  imageAdd: '<path fill="none" stroke="currentColor" stroke-width="1.4" d="M8 3.500h13.500v11H8z"/><path fill="none" stroke="currentColor" stroke-width="1.4" d="M4.500 8H2.500v12h17v-2"/><path fill="none" stroke="currentColor" stroke-width="1.4" d="M14.750 6.700v4.600M12.450 9h4.600"/>',
 };

@@ -19,62 +19,11 @@ import {
   toPlanes,
   type Img,
 } from "./img";
-import { color, range, select, type Op, type Params } from "./types";
+import { distanceTransform } from "../transform";
+import { applyEffect } from "./effects";
+import { choice, color, range, select, toggle, when, type Op, type Params } from "./types";
 
 const scale = (img: Img) => Math.max(img.width, img.height) / 1000;
-
-type Recipe = (r: number, g: number, b: number, o: number[]) => void;
-
-const contrast = (v: number, k: number) => (v - 127.5) * k + 127.5;
-
-const PRESETS: Record<string, Recipe> = {
-  "warm-fade": (r, g, b, o) => {
-    o[0] = 24 + contrast(r, 0.85) * 0.92 + 14;
-    o[1] = 18 + contrast(g, 0.85) * 0.9 + 4;
-    o[2] = 20 + contrast(b, 0.85) * 0.82 - 8;
-  },
-  "cool-film": (r, g, b, o) => {
-    const y = luma(r, g, b) / 255;
-    o[0] = contrast(r, 1.08) - 12 * (1 - y) + 10 * y;
-    o[1] = contrast(g, 1.08) + 4 * (1 - y);
-    o[2] = contrast(b, 1.08) + 18 * (1 - y) - 8 * y;
-  },
-  noir: (r, g, b, o) => {
-    const y = contrast(luma(r, g, b), 1.45);
-    o[0] = o[1] = o[2] = y;
-  },
-  sepia: (r, g, b, o) => {
-    o[0] = r * 0.393 + g * 0.769 + b * 0.189;
-    o[1] = r * 0.349 + g * 0.686 + b * 0.168;
-    o[2] = r * 0.272 + g * 0.534 + b * 0.131;
-  },
-  vintage: (r, g, b, o) => {
-    const y = luma(r, g, b);
-    const mix = (c: number) => y + (c - y) * 0.6;
-    o[0] = 30 + mix(r) * 0.85 + 10;
-    o[1] = 24 + mix(g) * 0.82 + 6;
-    o[2] = 26 + mix(b) * 0.7;
-  },
-  vivid: (r, g, b, o) => {
-    const y = luma(r, g, b);
-    o[0] = contrast(y + (r - y) * 1.45, 1.12);
-    o[1] = contrast(y + (g - y) * 1.45, 1.12);
-    o[2] = contrast(y + (b - y) * 1.45, 1.12);
-  },
-  "cross-process": (r, g, b, o) => {
-    const s = (v: number, k: number) => 255 / (1 + Math.exp(-k * (v / 255 - 0.5)));
-    o[0] = s(r, 7);
-    o[1] = s(g, 5) * 0.95 + 10;
-    o[2] = b * 0.6 + 60;
-  },
-  matte: (r, g, b, o) => {
-    const y = luma(r, g, b);
-    const m = (c: number) => 28 + (y + (c - y) * 0.85) * 0.8;
-    o[0] = m(r);
-    o[1] = m(g);
-    o[2] = m(b);
-  },
-};
 
 function unsharp(img: Img, sigma: number, amount: number, threshold: number) {
   const blurred = blurImg(img, sigma);
@@ -217,7 +166,7 @@ function averageSimilar(img: Img, sigma: number, lumaTolerance: number, colorTol
   return { y, b, r };
 }
 
-function polarBlur(img: Img, cx: number, cy: number, mode: "spin" | "zoom", amount: number): Img {
+function polarBlur(img: Img, cx: number, cy: number, mode: "spin" | "zoom", amount: number, turn = 0): Img {
   const { width: w, height: h } = img;
   const R = Math.ceil(Math.max(Math.hypot(cx, cy), Math.hypot(w - cx, cy), Math.hypot(cx, h - cy), Math.hypot(w - cx, h - cy))) + 2;
   const cols = Math.min(4096, Math.max(64, Math.ceil(2 * Math.PI * R)));
@@ -260,7 +209,7 @@ function polarBlur(img: Img, cx: number, cy: number, mode: "spin" | "zoom", amou
     for (let x = 0; x < w; x++, i += 4) {
       const dx = x + 0.5 - cx;
       const dy = y + 0.5 - cy;
-      const fc = ((Math.atan2(dy, dx) / (2 * Math.PI)) * cols + cols) % cols;
+      const fc = (((Math.atan2(dy, dx) - (turn * amount) / 2) / (2 * Math.PI)) * cols + 2 * cols) % cols;
       const fr = Math.min(rows - 1, rowOf(Math.hypot(dx, dy)));
       const c0 = Math.floor(fc) % cols;
       const c1 = (c0 + 1) % cols;
@@ -371,6 +320,33 @@ function pixelate(img: Img, s: number): Img {
   return img;
 }
 
+const edgeFill = () => choice("edge", "Edge fill", [["stretch", "Stretch"], ["reflect", "Reflect"], ["repeat", "Repeat"]]);
+
+function wrapped(v: number, size: number, edge: string) {
+  if (edge === "repeat") return ((v % size) + size) % size;
+  if (edge !== "reflect") return v;
+  const t = ((v % (2 * size)) + 2 * size) % (2 * size);
+  return t < size ? t : 2 * size - t;
+}
+
+function feathered(v: number, feather: number) {
+  const t = clamp((v / 255) * 2, 0, 1);
+  return feather < 50 ? clamp(t / (0.1 + (0.9 * feather) / 50), 0, 1) : t ** (1 + (feather - 50) / 50);
+}
+
+const WAVES: Record<string, (t: number) => number> = {
+  round: (t) => Math.sin(2 * Math.PI * t),
+  triangle: (t) => 1 - 4 * Math.abs(((((t + 0.25) % 1) + 1) % 1) - 0.5),
+  square: (t) => (((t % 1) + 1) % 1 < 0.5 ? 1 : -1),
+};
+
+const SPLITS: Record<string, [number, number, number]> = {
+  "red-blue": [1, 0, -1],
+  "red-cyan": [1, -1, -1],
+  "green-magenta": [-1, 1, -1],
+  "blue-yellow": [-1, -1, 1],
+};
+
 const center = (img: Img, p: Params) => [(img.width * p.cx) / 100, (img.height * p.cy) / 100];
 const steps = (n: number) => Array.from({ length: n }, (_, i) => i / (n - 1) - 0.5);
 const centerParams = () => [range("cx", "Center X", 0, 100, 50, "%"), range("cy", "Center Y", 0, 100, 50, "%")];
@@ -380,30 +356,8 @@ const filterGroups: Op[][] = [
     {
       id: "effects",
       label: "Effect library",
-      params: [
-        select("preset", "Preset", [
-          ["warm-fade", "Warm fade"],
-          ["cool-film", "Cool film"],
-          ["noir", "Noir"],
-          ["sepia", "Sepia"],
-          ["vintage", "Vintage"],
-          ["vivid", "Vivid"],
-          ["cross-process", "Cross process"],
-          ["matte", "Matte"],
-        ]),
-        range("intensity", "Intensity", 0, 100, 100, "%"),
-      ],
-      run(img, p) {
-        const t = p.intensity / 100;
-        const recipe = PRESETS[p.preset];
-        const c = [0, 0, 0];
-        return colorMap(img, (r, g, b, o) => {
-          recipe(r, g, b, c);
-          o[0] = r + (c[0] - r) * t;
-          o[1] = g + (c[1] - g) * t;
-          o[2] = b + (c[2] - b) * t;
-        });
-      },
+      params: [{ kind: "effects", key: "effect", label: "Effect", value: "" }, ...when((p) => p.effect !== "", range("intensity", "Amount", 0, 100, 100, "%"))],
+      run: (img, p) => applyEffect(img, p.effect, p.intensity / 100),
     },
   ],
   [
@@ -524,10 +478,25 @@ const filterGroups: Op[][] = [
     {
       id: "radial-blur",
       label: "Radial blur",
-      params: [range("angle", "Angle", 1, 60, 10, "°"), ...centerParams()],
+      params: [
+        choice("side", "Direction", [["both", "Both"], ["left", "Left"], ["right", "Right"]]),
+        range("angle", "Angle", 1, 60, 10, "°"),
+        ...centerParams(),
+        ...when((p) => p.side !== "both", toggle("symmetry", "Symmetry")),
+      ],
       run(img, p) {
         const [cx, cy] = center(img, p);
-        return polarBlur(img, cx, cy, "spin", (p.angle * Math.PI) / 180);
+        const angle = (p.angle * Math.PI) / 180;
+        const turn = p.side === "left" ? -1 : p.side === "right" ? 1 : 0;
+        const spun = polarBlur(img, cx, cy, "spin", angle, turn);
+        if (!turn || !p.symmetry) return spun;
+        const other = polarBlur(img, cx, cy, "spin", angle, -turn);
+        for (let y = 0; y < img.height; y++) {
+          const row = y * img.width;
+          const to = Math.round(clamp(cx, 0, img.width));
+          spun.data.set(other.data.subarray(row * 4, (row + to) * 4), row * 4);
+        }
+        return spun;
       },
     },
     {
@@ -573,7 +542,7 @@ const filterGroups: Op[][] = [
     {
       id: "noise",
       label: "Add noise",
-      params: [range("amount", "Amount", 0, 100, 20, "%"), select("mode", "Mode", [["color", "Color"], ["mono", "Monochrome"]])],
+      params: [range("amount", "Amount", 0, 100, 20, "%"), choice("mode", "Mode", [["color", "Color"], ["mono", "Monochrome"]])],
       run(img, p) {
         const rnd = mulberry32(7);
         const a = (p.amount / 100) * 128;
@@ -620,7 +589,7 @@ const filterGroups: Op[][] = [
     {
       id: "fringe",
       label: "Fringe",
-      params: [range("amount", "Amount", 0, 100, 20), ...centerParams()],
+      params: [range("amount", "Amount", -100, 100, 20), ...centerParams()],
       run(img, p) {
         const [cx, cy] = center(img, p);
         const k = (p.amount / 100) * 0.03;
@@ -643,34 +612,49 @@ const filterGroups: Op[][] = [
     {
       id: "rgb-split",
       label: "RGB Split",
-      params: [range("dx", "Offset X", -100, 100, 8, "px"), range("dy", "Offset Y", -100, 100, 0, "px")],
+      params: [
+        range("distance", "Distance", 0, 142, 8, "px"),
+        range("direction", "Direction", 0, 360, 0, "°"),
+        range("amount", "Amount", 0, 100, 100, "%"),
+        select("split", "Color", [["red-blue", "Red and blue"], ["red-cyan", "Red and cyan"], ["green-magenta", "Green and magenta"], ["blue-yellow", "Blue and yellow"]]),
+      ],
       run(img, p) {
-        const red = remap(img, (x, y, o) => {
-          o[0] = x - p.dx;
-          o[1] = y - p.dy;
-        });
-        const blue = remap(img, (x, y, o) => {
-          o[0] = x + p.dx;
-          o[1] = y + p.dy;
-        });
+        const a = (p.direction * Math.PI) / 180;
+        const [dx, dy] = [Math.cos(a) * p.distance, Math.sin(a) * p.distance];
+        const shifted = (side: number) =>
+          remap(img, (x, y, o) => {
+            o[0] = x - dx * side;
+            o[1] = y - dy * side;
+          });
+        const [ahead, behind] = [shifted(1), shifted(-1)];
+        const t = p.amount / 100;
         const d = img.data;
-        for (let i = 0; i < d.length; i += 4) {
-          d[i] = red.data[i];
-          d[i + 2] = blue.data[i + 2];
-        }
+        SPLITS[p.split].forEach((side, c) => {
+          if (!side) return;
+          const from = (side > 0 ? ahead : behind).data;
+          for (let i = c; i < d.length; i += 4) d[i] = d[i] + (from[i] - d[i]) * t;
+        });
         return img;
       },
     },
     {
       id: "scanlines",
       label: "Scanlines",
-      params: [range("spacing", "Spacing", 2, 40, 4, "px"), range("thickness", "Thickness", 1, 20, 1, "px"), range("opacity", "Opacity", 0, 100, 50, "%")],
+      params: [
+        range("spacing", "Spacing", 2, 40, 4, "px"),
+        range("thickness", "Thickness", 1, 20, 1, "px"),
+        range("opacity", "Opacity", 0, 100, 50, "%"),
+        toggle("colorize", "Colorize"),
+        toggle("vertical", "Vertical"),
+      ],
       run(img, p) {
         const { width: w, data: d } = img;
-        const k = 1 - p.opacity / 100;
+        const k = p.opacity / 100;
         for (let i = 0; i < d.length; i += 4) {
-          const y = Math.floor(i / 4 / w);
-          if (y % p.spacing < p.thickness) for (let c = 0; c < 3; c++) d[i + c] *= k;
+          const at = p.vertical ? (i / 4) % w : Math.floor(i / 4 / w);
+          if (at % p.spacing >= p.thickness) continue;
+          const lit = p.colorize ? Math.floor(at / p.spacing) % 3 : -1;
+          for (let c = 0; c < 3; c++) if (c !== lit) d[i + c] *= 1 - k;
         }
         return img;
       },
@@ -678,14 +662,23 @@ const filterGroups: Op[][] = [
     {
       id: "interference",
       label: "Interference",
-      params: [range("amount", "Amount", 0, 100, 30), range("frequency", "Frequency", 1, 100, 20)],
+      params: [
+        range("amount", "Amount", -100, 100, 30),
+        range("frequency", "Frequency", 1, 100, 20),
+        range("seed", "Seed", 0, 100, 0),
+        toggle("vertical", "Vertical"),
+      ],
       run(img, p) {
         const a = (p.amount / 100) * 40 * scale(img);
         const f = (p.frequency / 100) * 0.2;
+        const rnd = mulberry32(p.seed);
+        const [phase, drift, mix] = p.seed ? [rnd() * 6.283, 0.2 + rnd() * 0.5, 0.3 + rnd() * 0.4] : [0, 0, 0];
         const ch = (shift: number) =>
           remap(img, (x, y, o) => {
-            o[0] = x + Math.sin(y * f + shift) * a;
-            o[1] = y;
+            const t = (p.vertical ? x : y) * f;
+            const push = (Math.sin(t + phase + shift) * (1 - mix) + Math.sin(t * drift + shift) * mix) * a;
+            o[0] = p.vertical ? x : x + push;
+            o[1] = p.vertical ? y + push : y;
           });
         const r = ch(0);
         const g = ch(0.6);
@@ -703,7 +696,7 @@ const filterGroups: Op[][] = [
     {
       id: "slice",
       label: "Slice",
-      params: [range("height", "Slice height", 2, 200, 24, "px"), range("offset", "Max offset", 0, 300, 40, "px"), range("seed", "Variation", 1, 100, 1)],
+      params: [range("height", "Slice height", 2, 200, 24, "px"), range("offset", "Max offset", 0, 300, 40, "px"), range("seed", "Variation", 1, 100, 1), toggle("line", "Line")],
       run(img, p) {
         const rnd = mulberry32(p.seed);
         const rows = new Float32Array(img.height);
@@ -713,100 +706,172 @@ const filterGroups: Op[][] = [
           for (let k = 0; k < hgt && y < img.height; k++, y++) rows[y] = off;
         }
         const w = img.width;
-        return remap(img, (x, y, o) => {
+        const out = remap(img, (x, y, o) => {
           o[0] = (((x - rows[Math.floor(y)]) % w) + w) % w;
           o[1] = y;
         });
+        if (!p.line) return out;
+        for (let y = 1; y < img.height; y++) {
+          if (rows[y] === rows[y - 1]) continue;
+          for (let i = y * w * 4; i < (y + 1) * w * 4; i += 4) for (let c = 0; c < 3; c++) out.data[i + c] = screen(out.data[i + c], 110);
+        }
+        return out;
       },
     },
     {
       id: "wave",
       label: "Wave",
       params: [
+        choice("shape", "Shape", [["round", "Round"], ["triangle", "Triangle"], ["square", "Square"]]),
         range("amplitude", "Amplitude", 0, 200, 12, "px"),
         range("wavelength", "Wavelength", 4, 1000, 120, "px"),
-        select("direction", "Direction", [["horizontal", "Horizontal"], ["vertical", "Vertical"], ["both", "Both"]]),
+        choice("direction", "Direction", [["horizontal", "Horizontal"], ["vertical", "Vertical"], ["both", "Both"]]),
+        range("rotate", "Rotate", -90, 90, 0, "°"),
+        edgeFill(),
       ],
       run(img, p) {
-        const k = (2 * Math.PI) / p.wavelength;
+        const { width: w, height: h } = img;
+        const wave = WAVES[p.shape];
+        const a = (p.rotate * Math.PI) / 180;
+        const [cos, sin] = [Math.cos(a), Math.sin(a)];
         return remap(img, (x, y, o) => {
-          o[0] = p.direction !== "vertical" ? x + Math.sin(y * k) * p.amplitude : x;
-          o[1] = p.direction !== "horizontal" ? y + Math.sin(x * k) * p.amplitude : y;
+          const [u, v] = [x * cos + y * sin, y * cos - x * sin];
+          const du = p.direction !== "vertical" ? wave(v / p.wavelength) * p.amplitude : 0;
+          const dv = p.direction !== "horizontal" ? wave(u / p.wavelength) * p.amplitude : 0;
+          o[0] = wrapped(x + du * cos - dv * sin, w, p.edge);
+          o[1] = wrapped(y + du * sin + dv * cos, h, p.edge);
         });
       },
     },
     {
       id: "reflect",
       label: "Reflect",
-      params: [select("mode", "Mirror", [["left", "Left onto right"], ["right", "Right onto left"], ["top", "Top onto bottom"], ["bottom", "Bottom onto top"]])],
+      params: [
+        select("mode", "Mirror", [
+          ["left", "Left onto right"], ["right", "Right onto left"], ["top", "Top onto bottom"], ["bottom", "Bottom onto top"],
+          ["top-left", "Top left onto all"], ["top-right", "Top right onto all"], ["bottom-left", "Bottom left onto all"], ["bottom-right", "Bottom right onto all"],
+          ["above-down", "Upper right diagonal"], ["below-down", "Lower left diagonal"], ["above-up", "Upper left diagonal"], ["below-up", "Lower right diagonal"],
+        ]),
+        ...when((p) => !/^(top|bottom)$/.test(p.mode), range("x", "Horizontal", 0, 100, 50, "%"), range("dx", "Horizontal offset", -50, 50, 0, "%")),
+        ...when((p) => !/^(left|right)$/.test(p.mode), range("y", "Vertical", 0, 100, 50, "%"), range("dy", "Vertical offset", -50, 50, 0, "%")),
+      ],
       run(img, p) {
         const { width: w, height: h } = img;
+        const parts: string[] = p.mode.split("-");
+        const [ax, ay] = [p.x / 100, p.y / 100];
+        const slope = parts[1] === "up" ? -1 : 1;
+        const diagonal = parts[1] === "up" || parts[1] === "down";
         return remap(img, (x, y, o) => {
-          o[0] = p.mode === "left" && x > w / 2 ? w - x : p.mode === "right" && x < w / 2 ? w - x : x;
-          o[1] = p.mode === "top" && y > h / 2 ? h - y : p.mode === "bottom" && y < h / 2 ? h - y : y;
+          let [u, v] = [x / w - ax, y / h - ay];
+          if (diagonal) {
+            const above = v < u * slope;
+            if (above !== (parts[0] === "above")) [u, v] = [v * slope, u * slope];
+          } else {
+            if (parts.includes("left")) u = -Math.abs(u);
+            if (parts.includes("right")) u = Math.abs(u);
+            if (parts.includes("top")) v = -Math.abs(v);
+            if (parts.includes("bottom")) v = Math.abs(v);
+          }
+          o[0] = wrapped((u + ax + p.dx / 100) * w, w, "reflect");
+          o[1] = wrapped((v + ay + p.dy / 100) * h, h, "reflect");
         });
       },
     },
     {
       id: "fish-eye",
       label: "Fish Eye",
-      params: [range("amount", "Amount", -100, 100, 50), ...centerParams()],
+      params: [range("amount", "Amount", -100, 100, 50), ...centerParams(), range("stretch", "Stretch", 0, 100, 0, "%"), edgeFill()],
       run(img, p) {
+        const { width: w, height: h } = img;
         const [cx, cy] = center(img, p);
-        const R = Math.min(img.width, img.height) / 2;
+        const R = Math.min(w, h) / 2;
+        const [rx, ry] = [w / 2, h / 2].map((full) => R + ((full - R) * p.stretch) / 100);
         const k = p.amount / 100;
         const e = k >= 0 ? 1 + k * 1.5 : 1 / (1 - k * 1.5);
         return remap(img, (x, y, o) => {
-          const dx = (x - cx) / R;
-          const dy = (y - cy) / R;
+          const dx = (x - cx) / rx;
+          const dy = (y - cy) / ry;
           const r = Math.hypot(dx, dy);
           const s = r > 0 && r < 1 ? r ** e / r : 1;
-          o[0] = cx + dx * s * R;
-          o[1] = cy + dy * s * R;
+          o[0] = wrapped(cx + dx * s * rx, w, p.edge);
+          o[1] = wrapped(cy + dy * s * ry, h, p.edge);
         });
       },
     },
     {
       id: "kaleidoscope",
       label: "Kaleidoscope",
-      params: [range("segments", "Segments", 2, 24, 6), range("rotation", "Rotation", 0, 360, 0, "°"), ...centerParams()],
+      params: [
+        range("segments", "Segments", 2, 24, 6),
+        range("rotation", "Rotation", 0, 360, 0, "°"),
+        ...centerParams(),
+        range("stretch", "Stretch", 0, 100, 0, "%"),
+        range("position", "Position", 0, 100, 0, "%"),
+      ],
       run(img, p) {
+        const { width: w, height: h } = img;
         const [cx, cy] = center(img, p);
         const seg = (2 * Math.PI) / p.segments;
         const rot = (p.rotation * Math.PI) / 180;
+        const R = Math.min(w, h) / 2;
+        const [kx, ky] = [w / 2, h / 2].map((full) => 1 + ((full / R - 1) * p.stretch) / 100);
+        const shift = (p.position / 100) * R;
+        const edge = shift ? "reflect" : "stretch";
         return remap(img, (x, y, o) => {
-          const dx = x - cx;
-          const dy = y - cy;
-          const r = Math.hypot(dx, dy);
+          const dx = (x - cx) / kx;
+          const dy = (y - cy) / ky;
+          const r = Math.hypot(dx, dy) + shift;
           let a = (((Math.atan2(dy, dx) - rot) % seg) + seg) % seg;
           if (a > seg / 2) a = seg - a;
-          o[0] = cx + r * Math.cos(a + rot);
-          o[1] = cy + r * Math.sin(a + rot);
+          o[0] = wrapped(cx + r * Math.cos(a + rot) * kx, w, edge);
+          o[1] = wrapped(cy + r * Math.sin(a + rot) * ky, h, edge);
         });
       },
     },
     {
       id: "polar",
       label: "Polar Coordinates",
-      params: [select("mode", "Mode", [["to-polar", "Rectangular to polar"], ["to-rect", "Polar to rectangular"]])],
+      params: [
+        choice("mode", "Mode", [["to-polar", "To polar"], ["to-rect", "To rectangular"]]),
+        range("rotate", "Rotate", 0, 360, 0, "°"),
+        ...when((p) => p.mode === "to-polar", range("overlap", "Overlap", 0, 100, 0, "%"), toggle("symmetry", "Symmetry")),
+        toggle("flip", "Flip"),
+      ],
       run(img, p) {
         const { width: w, height: h } = img;
         const cx = w / 2;
         const cy = h / 2;
         const maxR = Math.min(w, h) / 2;
-        return remap(img, (x, y, o) => {
-          if (p.mode === "to-polar") {
-            const dx = x - cx;
-            const dy = y - cy;
-            o[0] = ((Math.atan2(dx, -dy) + Math.PI) / (2 * Math.PI)) * w;
-            o[1] = (Math.hypot(dx, dy) / maxR) * h;
-          } else {
-            const th = (x / w) * 2 * Math.PI - Math.PI;
-            const r = (y / h) * maxR;
+        const turn = p.rotate / 360;
+        const flipped = (v: number) => (p.flip ? h - v : v);
+        if (p.mode === "to-rect") {
+          return remap(img, (x, y, o) => {
+            const th = (x / w + turn) * 2 * Math.PI - Math.PI;
+            const r = (flipped(y) / h) * maxR;
             o[0] = cx + r * Math.sin(th);
             o[1] = cy - r * Math.cos(th);
+          });
+        }
+        const band = p.symmetry ? 0 : (p.overlap / 100) * 0.5;
+        const around = (x: number, y: number) => {
+          const t = (((Math.atan2(x - cx, cy - y) + Math.PI) / (2 * Math.PI) - turn) % 1 + 1) % 1;
+          return p.symmetry ? 1 - Math.abs(2 * t - 1) : t * (1 - band);
+        };
+        const wrap = (extra: number) =>
+          remap(img, (x, y, o) => {
+            o[0] = (around(x, y) + extra) * w;
+            o[1] = flipped((Math.hypot(x - cx, y - cy) / maxR) * h);
+          });
+        const out = wrap(0);
+        if (!band) return out;
+        const end = wrap(1 - band);
+        for (let y = 0, i = 0; y < h; y++) {
+          for (let x = 0; x < w; x++, i += 4) {
+            const t = around(x + 0.5, y + 0.5) / band;
+            if (t < 1) for (let c = 0; c < 4; c++) out.data[i + c] = end.data[i + c] + (out.data[i + c] - end.data[i + c]) * t;
           }
-        });
+        }
+        return out;
       },
     },
   ],
@@ -870,7 +935,7 @@ const filterGroups: Op[][] = [
     {
       id: "inner-glow",
       label: "Inner glow",
-      params: [color("color", "Color", "#fff4c8"), range("size", "Size", 1, 100, 12, "px"), range("opacity", "Opacity", 0, 100, 75, "%")],
+      params: [color("color", "Color", "#fff4c8"), range("size", "Size", 1, 150, 12, "px"), range("feather", "Feather", 0, 100, 50, "%"), range("opacity", "Opacity", 0, 100, 75, "%")],
       run(img, p) {
         const { width: w, height: h, data: d } = img;
         const a = alphaPlane(img);
@@ -878,7 +943,7 @@ const filterGroups: Op[][] = [
         const rgb = hexToRgb(p.color);
         const op = p.opacity / 100;
         for (let i = 0, j = 0; j < a.length; i += 4, j++) {
-          const g = clamp((1 - blurred[j] / 255) * 2, 0, 1) * op * (a[j] / 255);
+          const g = feathered(255 - blurred[j], p.feather) * op * (a[j] / 255);
           for (let c = 0; c < 3; c++) d[i + c] = d[i + c] + (rgb[c] - d[i + c]) * g;
         }
         return img;
@@ -887,22 +952,27 @@ const filterGroups: Op[][] = [
     {
       id: "outer-glow",
       label: "Outer glow",
-      params: [color("color", "Color", "#ffd36b"), range("size", "Size", 1, 100, 16, "px"), range("opacity", "Opacity", 0, 100, 75, "%")],
+      params: [color("color", "Color", "#ffd36b"), range("size", "Size", 1, 150, 16, "px"), range("feather", "Feather", 0, 100, 50, "%"), range("opacity", "Opacity", 0, 100, 75, "%")],
       run(img, p) {
         const a = alphaPlane(img);
         const blurred = gaussPlane(a, img.width, img.height, p.size / 2);
         const op = p.opacity / 100;
-        return underlay(img, blurred.map((v) => clamp((v / 255) * 2, 0, 1) * op), hexToRgb(p.color));
+        return underlay(img, blurred.map((v) => feathered(v, p.feather) * op), hexToRgb(p.color));
       },
     },
     {
       id: "outline",
       label: "Outline",
-      params: [color("color", "Color", "#ffffff"), range("width", "Width", 1, 50, 4, "px")],
+      params: [color("color", "Color", "#ffffff"), range("width", "Width", 1, 150, 4, "px"), range("opacity", "Opacity", 0, 100, 100, "%"), toggle("only", "Outline only")],
       run(img, p) {
-        const a = alphaPlane(img);
-        const grown = gaussPlane(a, img.width, img.height, p.width / 2);
-        return underlay(img, grown.map((v) => clamp((v / 255) * 6, 0, 1)), hexToRgb(p.color));
+        const { width: w, height: h, data: d } = img;
+        const away = distanceTransform((i) => d[i * 4 + 3] >= 128, w, h);
+        const ring = away.map((v) => clamp(p.width + 1 - v, 0, 1) * (p.opacity / 100));
+        if (p.only) for (let j = 0; j < ring.length; j++) {
+          ring[j] *= 1 - d[j * 4 + 3] / 255;
+          d[j * 4 + 3] = 0;
+        }
+        return underlay(img, ring, hexToRgb(p.color));
       },
     },
     {
@@ -912,7 +982,7 @@ const filterGroups: Op[][] = [
         color("color", "Color", "#000000"),
         range("angle", "Angle", -180, 180, 135, "°"),
         range("distance", "Distance", 0, 200, 12, "px"),
-        range("blur", "Blur", 0, 100, 10, "px"),
+        range("blur", "Blur", 0, 150, 10, "px"),
         range("opacity", "Opacity", 0, 100, 60, "%"),
       ],
       run(img, p) {
@@ -927,21 +997,34 @@ const filterGroups: Op[][] = [
     {
       id: "bevel",
       label: "Bevel",
-      params: [range("size", "Size", 1, 50, 6, "px"), range("depth", "Depth", 1, 100, 50), range("angle", "Light angle", -180, 180, 120, "°")],
+      params: [
+        range("size", "Size", 1, 150, 6, "px"),
+        range("depth", "Depth", 1, 100, 50),
+        range("angle", "Light angle", -180, 180, 120, "°"),
+        range("elevation", "Elevation", 0, 90, 45, "°"),
+        color("highlight", "Highlight", "#ffffff"),
+        range("highlightOpacity", "Highlight opacity", 0, 100, 100, "%"),
+        color("shadow", "Shadow", "#000000"),
+        range("shadowOpacity", "Shadow opacity", 0, 100, 100, "%"),
+      ],
       run(img, p) {
         const { width: w, height: h, data: d } = img;
         const hm = gaussPlane(alphaPlane(img), w, h, p.size / 2);
         const ang = (p.angle * Math.PI) / 180;
         const lx = Math.cos(ang);
         const ly = -Math.sin(ang);
-        const k = (p.depth / 100) * 4;
+        const k = (p.depth / 100) * 4 * Math.SQRT2 * Math.cos((p.elevation * Math.PI) / 180);
+        const lit = hexToRgb(p.highlight);
+        const dim = hexToRgb(p.shadow);
         for (let y = 0, i = 0; y < h; y++) {
           for (let x = 0; x < w; x++, i += 4) {
             if (d[i + 3] === 0) continue;
             const gx = hm[y * w + Math.min(x + 1, w - 1)] - hm[y * w + Math.max(x - 1, 0)];
             const gy = hm[Math.min(y + 1, h - 1) * w + x] - hm[Math.max(y - 1, 0) * w + x];
             const shade = clamp(((-gx * lx - gy * ly) / 255) * k, -1, 1);
-            for (let c = 0; c < 3; c++) d[i + c] = shade > 0 ? d[i + c] + (255 - d[i + c]) * shade : d[i + c] * (1 + shade);
+            const to = shade > 0 ? lit : dim;
+            const t = (Math.abs(shade) * (shade > 0 ? p.highlightOpacity : p.shadowOpacity)) / 100;
+            for (let c = 0; c < 3; c++) d[i + c] = d[i + c] + (to[c] - d[i + c]) * t;
           }
         }
         return img;
@@ -952,7 +1035,7 @@ const filterGroups: Op[][] = [
     {
       id: "sobel",
       label: "Find edges",
-      params: [select("mode", "Style", [["dark", "Light edges on dark"], ["light", "Dark edges on light"]])],
+      params: [choice("mode", "Style", [["dark", "Light on dark"], ["light", "Dark on light"]])],
       run(img, p) {
         const { width: w, height: h, data: s } = img;
         const l = lumaPlane(img);
@@ -1009,7 +1092,7 @@ const filterGroups: Op[][] = [
     {
       id: "halftone",
       label: "Halftone",
-      params: [range("size", "Dot size", 3, 60, 8, "px"), range("angle", "Angle", 0, 90, 45, "°"), select("mode", "Mode", [["mono", "Monochrome"], ["color", "CMY color"]])],
+      params: [range("size", "Dot size", 3, 60, 8, "px"), range("angle", "Angle", 0, 90, 45, "°"), choice("mode", "Mode", [["mono", "Monochrome"], ["color", "CMY color"]])],
       run(img, p) {
         const { width: w, height: h } = img;
         const src = blurImg(img, p.size / 3);

@@ -1,6 +1,7 @@
 import { curveLut, lookup3d } from "./curves";
 import { applyLuts, clamp, colorMap, gaussPlane, hexToRgb, hslToRgb, luma, lumaPlane, lutFrom, rgbToHsl, type Img } from "./img";
-import { color, range, type CurveSet, type Op } from "./types";
+import { PRESETS, sampleGradient } from "../gradient";
+import { choice, color, range, toggle, when, type ChannelLevels, type CurveSet, type LevelsSet, type Op, type Param, type Params } from "./types";
 
 const srgbToLinear = (v: number) => {
   const c = v / 255;
@@ -52,6 +53,51 @@ export const levelsLut = (ib: number, gamma: number, iw: number, ob: number, ow:
     const t = clamp((v - ib) / Math.max(1, iw - ib), 0, 1) ** (1 / gamma);
     return ob + t * (ow - ob);
   });
+
+const HUES: [id: string, label: string, color: string][] = [
+  ["red", "Red", "#d8330f"], ["yellow", "Yellow", "#bdb30f"], ["green", "Green", "#5bae1f"], ["cyan", "Cyan", "#34b3bd"], ["blue", "Blue", "#3049e0"], ["magenta", "Magenta", "#c23a8c"],
+];
+const HUE_TRACK = "linear-gradient(90deg, #0cc, #00c, #c0c, #c00, #cc0, #0c0, #0cc)";
+
+const hueParams = (range_: string): Param[] => {
+  const key = (name: string) => (range_ === "main" ? name.toLowerCase() : range_ + name);
+  return when(
+    (p) => p.range === range_ || (p.colorize && range_ === "main"),
+    { ...range(key("Hue"), "Hue", -180, 180, 0, "°"), track: HUE_TRACK } as Param,
+    range(key("Saturation"), "Saturation", -100, 100, 0),
+    range(key("Lightness"), "Lightness", -100, 100, 0),
+  );
+};
+
+const HUE_STEPS = 3600;
+
+function hueTable(p: Params) {
+  const table = new Float32Array(HUE_STEPS * 4);
+  for (let i = 0; i < HUE_STEPS; i++) {
+    let [dh, s, l] = [p.hue, p.saturation, 0];
+    HUES.forEach(([id], k) => {
+      const weight = Math.max(0, 1 - Math.abs((((i / HUE_STEPS) * 360 - k * 60 + 540) % 360) - 180) / 60);
+      dh += p[`${id}Hue`] * weight;
+      s += p[`${id}Saturation`] * weight;
+      l += p[`${id}Lightness`] * weight;
+    });
+    table.set([dh / 360, clamp(s / 100, -1, 1), l / 100], i * 4);
+  }
+  return table;
+}
+
+const TONES: [string, string][] = [["s", "Shadows"], ["m", "Midtones"], ["h", "Highlights"]];
+
+const MIXES: [id: string, label: string, red: number, green: number, blue: number][] = [
+  ["rec601", "Rec601", 30, 59, 11], ["bt709", "sRGB BT.709", 21, 72, 7], ["bt2100", "HDR BT.2100", 26, 68, 6], ["equal", "Unweighted", 33, 34, 33],
+  ["red", "Red", 100, 0, 0], ["green", "Green", 0, 100, 0], ["blue", "Blue", 0, 0, 100],
+  ["film-1", "Film, even", 28, 41, 31], ["film-2", "Film, soft", 25, 39, 36], ["film-3", "Film, classic", 24, 37, 39], ["film-4", "Film, press", 23, 41, 36], ["film-5", "Film, fine grain", 22, 45, 33],
+  ["film-6", "Film, portrait", 34, 40, 26], ["film-7", "Film, warm skin", 42, 38, 20], ["film-8", "Film, open shade", 20, 36, 44], ["film-9", "Film, landscape", 26, 52, 22], ["film-10", "Film, foliage", 18, 62, 20],
+  ["film-11", "Film, dark sky", 52, 36, 12], ["film-12", "Film, stormy sky", 66, 28, 6], ["film-13", "Film, old plate", 4, 32, 64], ["film-14", "Film, fast", 31, 35, 34], ["film-15", "Film, night", 38, 30, 32],
+  ["red-green", "Red Green", 50, 50, 0], ["green-blue", "Green Blue", 0, 50, 50], ["blue-red", "Blue Red", 50, 0, 50],
+];
+
+const lutOf = (l: ChannelLevels) => levelsLut(l.inBlack, l.gamma, Math.max(l.inWhite, l.inBlack + 1), l.outBlack, l.outWhite);
 
 export const adjustments: Op[] = [
   {
@@ -127,15 +173,23 @@ export const adjustments: Op[] = [
     id: "hue-saturation",
     label: "Hue and saturation",
     keys: ["Ctrl+U"],
-    params: [range("hue", "Hue", -180, 180, 0, "°"), range("saturation", "Saturation", -100, 100, 0), range("lightness", "Lightness", -100, 100, 0)],
+    params: [
+      ...when((p) => !p.colorize, choice("range", "Range", [["main", "All colors", "#d0d0d0"], ...HUES])),
+      ...["main", ...HUES.map(([id]) => id)].flatMap(hueParams),
+      toggle("colorize", "Colorize"),
+    ],
     run(img, p) {
-      const dh = p.hue / 360;
-      const s = p.saturation / 100;
-      const l = p.lightness / 100;
+      const table = hueTable(p);
+      const main = p.lightness / 100;
       return colorMap(img, (r, g, b, o) => {
         let [hh, ss, ll] = rgbToHsl(r, g, b);
-        hh = (hh + dh + 1) % 1;
-        ss = s >= 0 ? ss + (1 - ss) * s * ss : ss * (1 + s);
+        const at = (Math.floor(hh * HUE_STEPS) % HUE_STEPS) * 4;
+        const dh = p.colorize ? p.hue / 360 - hh : table[at];
+        const s = p.colorize ? p.saturation / 100 : table[at + 1];
+        const l = p.colorize ? main : clamp(main + table[at + 2] * Math.min(1, ss * 2), -1, 1);
+        hh = (hh + dh + 2) % 1;
+        if (p.colorize) ss = (1 + s) / 2;
+        else ss = s >= 0 ? ss + (1 - ss) * s * ss : ss * (1 + s);
         ll = l >= 0 ? ll + (1 - ll) * l : ll * (1 + l);
         const c = hslToRgb(hh, ss, ll);
         o[0] = c[0];
@@ -153,27 +207,24 @@ export const adjustments: Op[] = [
   {
     id: "hdr",
     label: "Mimic HDR",
-    params: [range("strength", "Strength", 0, 100, 50, "%"), range("radius", "Radius", 1, 100, 30)],
+    params: [range("strength", "Amount", 0, 100, 50, "%"), range("contrast", "Contrast", 0, 100, 20), range("radius", "Radius", 1, 100, 30)],
     run(img, p) {
       const s = p.strength / 100;
       const sigma = (Math.max(img.width, img.height) / 400) * p.radius * 0.5;
       addDetail(img, sigma, () => 1 + s * 2, 1 - s * 0.6);
-      return vibrance(img, s * 0.3, 0);
+      vibrance(img, s * 0.3, 0);
+      const k = 1 + p.contrast / 200;
+      const lut = lutFrom((v) => (v - 127.5) * k + 127.5);
+      return applyLuts(img, lut, lut, lut);
     },
   },
   {
     id: "color-balance",
     label: "Color balance",
     params: [
-      range("sr", "Shadows cyan–red", -100, 100, 0),
-      range("sg", "Shadows magenta–green", -100, 100, 0),
-      range("sb", "Shadows yellow–blue", -100, 100, 0),
-      range("mr", "Midtones cyan–red", -100, 100, 0),
-      range("mg", "Midtones magenta–green", -100, 100, 0),
-      range("mb", "Midtones yellow–blue", -100, 100, 0),
-      range("hr", "Highlights cyan–red", -100, 100, 0),
-      range("hg", "Highlights magenta–green", -100, 100, 0),
-      range("hb", "Highlights yellow–blue", -100, 100, 0),
+      choice("tone", "Range", TONES, "m"),
+      ...TONES.flatMap(([id]) => when((p) => p.tone === id, range(`${id}r`, "Red", -100, 100, 0), range(`${id}g`, "Green", -100, 100, 0), range(`${id}b`, "Blue", -100, 100, 0))),
+      toggle("preserve", "Preserve luminosity", true),
     ],
     run(img, p) {
       const k = 0.5;
@@ -185,14 +236,34 @@ export const adjustments: Op[] = [
         o[0] = r + k * (p.sr * ws + p.mr * wm + p.hr * wh);
         o[1] = g + k * (p.sg * ws + p.mg * wm + p.hg * wh);
         o[2] = b + k * (p.sb * ws + p.mb * wm + p.hb * wh);
+        if (!p.preserve) return;
+        const back = l * 255 - luma(o[0], o[1], o[2]);
+        for (let c = 0; c < 3; c++) o[c] += back;
       });
     },
   },
   {
     id: "lookup",
     label: "Color lookup",
-    params: [{ kind: "lut", key: "lut", label: "LUT file" }, range("intensity", "Intensity", 0, 100, 100, "%")],
+    params: [
+      choice("source", "Source", [["gradient", "Gradient"], ["cube", "Cube file"]]),
+      ...when((p) => p.source === "gradient", { kind: "gradient", key: "gradient", label: "Gradient", value: PRESETS[3] }),
+      ...when((p) => p.source === "cube", { kind: "lut", key: "lut", label: "LUT file" }),
+      range("intensity", "Intensity", 0, 100, 100, "%"),
+    ],
     run(img, p) {
+      if (p.source === "gradient") {
+        const ramp = Array.from({ length: 256 }, (_, v) => {
+          const stop = sampleGradient(p.gradient, v / 255);
+          return [...hexToRgb(stop.color), (stop.opacity * p.intensity) / 100];
+        });
+        return colorMap(img, (r, g, b, o) => {
+          const to = ramp[Math.min(255, Math.round(luma(r, g, b)))];
+          o[0] = r + (to[0] - r) * to[3];
+          o[1] = g + (to[1] - g) * to[3];
+          o[2] = b + (to[2] - b) * to[3];
+        });
+      }
       if (!p.lut) return img;
       const t = p.intensity / 100;
       const c = [0, 0, 0];
@@ -207,13 +278,20 @@ export const adjustments: Op[] = [
   {
     id: "monochrome",
     label: "Monochrome",
-    params: [color("tint", "Color", "#c08a4a"), range("intensity", "Intensity", 0, 100, 100, "%")],
+    params: [
+      { kind: "select", key: "preset", label: "Preset", options: MIXES.map(([id, label]) => [id, label]), value: "rec601", sets: Object.fromEntries(MIXES.map(([id, , red, green, blue]) => [id, { red, green, blue }])) },
+      range("red", "Red", -200, 300, 30, "%"),
+      range("green", "Green", -200, 300, 59, "%"),
+      range("blue", "Blue", -200, 300, 11, "%"),
+      toggle("tinted", "Tint"),
+      ...when((p) => p.tinted, color("tint", "Color", "#c08a4a"), range("intensity", "Intensity", 0, 100, 100, "%")),
+    ],
     run(img, p) {
       const [cr, cg, cb] = hexToRgb(p.tint);
-      const t = p.intensity / 100;
+      const t = p.tinted ? p.intensity / 100 : 0;
       const duo = (c: number, y: number) => (y < 128 ? (c * y) / 128 : c + ((255 - c) * (y - 128)) / 127);
       return colorMap(img, (r, g, b, o) => {
-        const y = luma(r, g, b);
+        const y = clamp((r * p.red + g * p.green + b * p.blue) / 100, 0, 255);
         o[0] = y + (duo(cr, y) - y) * t;
         o[1] = y + (duo(cg, y) - y) * t;
         o[2] = y + (duo(cb, y) - y) * t;
@@ -223,7 +301,7 @@ export const adjustments: Op[] = [
   {
     id: "highlights-shadows",
     label: "Highlights and shadows",
-    params: [range("shadows", "Shadows", 0, 100, 30), range("highlights", "Highlights", 0, 100, 0)],
+    params: [range("highlights", "Highlights", -200, 200, 0), range("shadows", "Shadows", -200, 200, 0)],
     run(img, p) {
       const { width: w, height: h, data: d } = img;
       const mask = gaussPlane(lumaPlane(img), w, h, Math.max(w, h) / 150);
@@ -233,7 +311,9 @@ export const adjustments: Op[] = [
         const m = mask[j] / 255;
         const ws = s * (1 - m) ** 2;
         const wh = hl * m * m;
-        for (let c = 0; c < 3; c++) d[i + c] = d[i + c] + (255 - d[i + c]) * ws * 0.8 - d[i + c] * wh * 0.6;
+        const up = Math.min(1, Math.max(0, ws) * 0.8 + Math.max(0, -wh) * 0.6);
+        const down = Math.min(1, Math.max(0, wh) * 0.6 + Math.max(0, -ws) * 0.8);
+        for (let c = 0; c < 3; c++) d[i + c] = d[i + c] + (255 - d[i + c]) * up - d[i + c] * down;
       }
       return img;
     },
@@ -270,17 +350,12 @@ export const adjustments: Op[] = [
     id: "levels",
     label: "Levels",
     keys: ["Ctrl+L"],
-    histogram: true,
-    params: [
-      range("inBlack", "Input black", 0, 254, 0),
-      range("gamma", "Midtones (gamma)", 0.1, 9.99, 1, "", 0.01),
-      range("inWhite", "Input white", 1, 255, 255),
-      range("outBlack", "Output black", 0, 255, 0),
-      range("outWhite", "Output white", 0, 255, 255),
-    ],
+    params: [{ kind: "levels", key: "levels", label: "Levels" }],
     run(img, p) {
-      const lut = levelsLut(p.inBlack, p.gamma, Math.max(p.inWhite, p.inBlack + 1), p.outBlack, p.outWhite);
-      return applyLuts(img, lut, lut, lut);
+      const l = p.levels as LevelsSet;
+      const all = lutOf(l.rgb);
+      const chain = (ch: Uint8ClampedArray) => lutFrom((v) => all[ch[v]]);
+      return applyLuts(img, chain(lutOf(l.r)), chain(lutOf(l.g)), chain(lutOf(l.b)));
     },
   },
   {
@@ -295,7 +370,7 @@ export const adjustments: Op[] = [
   {
     id: "alpha-threshold",
     label: "Threshold Alpha",
-    params: [range("level", "Level", 1, 255, 128)],
+    params: [range("level", "Threshold", 0, 255, 128)],
     run(img, p) {
       const d = img.data;
       for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= p.level ? 255 : 0;

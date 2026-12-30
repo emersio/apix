@@ -1,11 +1,12 @@
 import { cssFill, PRESETS, type Fill, type GradientFill } from "../gradient";
 import { colorArea, eyedropper, hexField, recentColors, rememberColor } from "./colorPicker";
 import { button, el, segmented, slider } from "./controls";
+import { cancelButton, openFrame } from "./dialogFrame";
 import { gradientEditor } from "./gradientEditor";
 
 const BASICS = ["#ffffff", "#808080", "#000000"];
 
-export function openFill(initial: Fill | null, allowNone: boolean, live: (fill: Fill | null) => void): Promise<{ fill: Fill | null } | null> {
+export function openFill(initial: Fill | null, allowNone: boolean, live: (fill: Fill | null) => void, title = "Fill"): Promise<{ fill: Fill | null } | null> {
   let fill = initial;
   let hex = typeof initial === "string" ? initial : typeof initial === "object" && initial ? initial.stops[0].color : "#ffffff";
   let gradient: GradientFill = typeof initial === "object" && initial ? initial : { kind: "linear", direction: 0, stops: PRESETS[0] };
@@ -72,30 +73,25 @@ export function openFill(initial: Fill | null, allowNone: boolean, live: (fill: 
   });
   show(tab);
 
-  const dialog = el("dialog", { class: "fill-picker" });
-  return new Promise((resolve) => {
-    const close = (result: { fill: Fill | null } | null) => {
-      dialog.close();
-      dialog.remove();
-      if (typeof result?.fill === "string") rememberColor(result.fill);
-      resolve(result);
-    };
-    dialog.append(el("h2", {}, "Fill"), tabs, el("div", { class: "splitter" }), body, el("div", { class: "row end" }, button("Cancel", () => close(null)), button("OK", () => close({ fill }), "primary")));
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close(null);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
+  return openFrame<{ fill: Fill | null }>({
+    title,
+    cls: "fill-picker",
+    body: title === "Fill" ? [tabs, el("div", { class: "splitter" }), body] : [body],
+    footer: (close) => [cancelButton(close), button("OK", () => close({ fill }), "primary")],
+  }).result.then((result) => {
+    if (typeof result?.fill === "string") rememberColor(result.fill);
+    return result;
   });
 }
+
+export const openCanvasColor = (initial: string | null, live: (color: string | null) => void) => openFill(initial, true, (fill) => live(fill as string | null), "Canvas color");
 
 export function fillField(label: string, get: () => Fill | null, allowNone: boolean, live: (fill: Fill | null) => void, commit: () => void, cancel: () => void) {
   const b = el("button", { type: "button", class: "color-swatch wide", ariaLabel: label });
   const sync = () => {
     const fill = get();
     b.classList.toggle("none", fill === null);
-    b.style.setProperty("--fill", fill === null ? "none" : cssFill(fill));
+    b.style.setProperty("--fill", fill === null || typeof fill === "string" ? "none" : cssFill(fill));
     b.style.setProperty("--fill-color", typeof fill === "string" ? fill : "transparent");
   };
   sync();

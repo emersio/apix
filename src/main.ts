@@ -6,10 +6,11 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirmClose, importBlob, isProject, newDocument, openFiles, openWaitingFiles, pickCube, pickImageCanvas } from "./io";
-import { chooseAction, isMac } from "./keys";
+import { chooseAction, isMac, keyLabel } from "./keys";
 import { adjustments, filters } from "./ops/registry";
 import { OpRunner } from "./ops/runner";
 import type { Op } from "./ops/types";
+import { prefs } from "./prefs";
 import { Renderer } from "./render";
 import { cropTool } from "./tools/crop";
 import { moveTool } from "./tools/move";
@@ -31,7 +32,7 @@ import { licenseDialog } from "./ui/license";
 import { shortcutsDialog } from "./ui/shortcuts";
 import { runOp } from "./ui/opDialog";
 import { mountDock } from "./ui/dock";
-import { newDocumentDialog } from "./ui/fileDialogs";
+import { dropDialog, newDocumentDialog } from "./ui/fileDialogs";
 import { mountHistoryPanel, mountLayersPanel, mountNavigatorPanel } from "./ui/panels";
 import { mountCanvasBars } from "./ui/canvasBars";
 import { canvasMenu } from "./ui/canvasMenu";
@@ -127,7 +128,7 @@ const menus: Menu[] = buildMenus(actions, adjustActions, filterActions, [
   { label: "Terms of Service", opens: true, run: () => void invoke("open_terms").catch(reportError), enabled: () => true },
 ]);
 mountMenubar($("menubar"), menus);
-mountToolbar($("toolbar"), editor);
+mountToolbar($("toolbar"), editor, actions.aiPrompt);
 mountOptionsbar($("optionsbar"), editor, () => showHome(!atHome));
 mountNavigatorPanel($("navigator-panel"), editor);
 mountLayersPanel($("layers-panel"), editor, actions);
@@ -155,6 +156,7 @@ editor.onTabsChange(() => {
 theme.onChange(() => editor.changed());
 $("empty-open").addEventListener("click", actions.open.run);
 $("empty-new").addEventListener("click", showNewDialog);
+$("empty-paste").textContent = keyLabel("Ctrl+V");
 editor.onChange(() => {
   empty.hidden = editor.doc !== null && !atHome;
   document.body.classList.toggle("has-doc", editor.doc !== null);
@@ -243,6 +245,13 @@ viewport.addEventListener(
     if (!editor.doc) return;
     e.preventDefault();
     const te = toolEvent(e);
+    const { wheel } = prefs();
+    if (!e.ctrlKey && wheel === "none") return;
+    if (!e.ctrlKey && wheel === "move") {
+      const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+      editor.setView({ ...editor.view, panX: editor.view.panX - dx, panY: editor.view.panY - dy });
+      return;
+    }
     const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
     editor.setView(zoomAt(editor.view, editor.view.zoom * factor, te.sx, te.sy));
   },
@@ -345,8 +354,14 @@ workspace.addEventListener("drop", (e) => {
     openFiles(editor, files).catch(reportError);
     return;
   }
-  const file = firstImage(files);
-  if (file) importFile(file);
+  const images = files.filter((f) => f.type.startsWith("image/"));
+  if (images.length)
+    dropDialog(images.length)
+      .then(async (answer) => {
+        if (answer === "new") return openFiles(editor, images);
+        if (answer === "add") for (const image of images) await importFile(image);
+      })
+      .catch(reportError);
   const projects = files.filter(isProject);
   if (projects.length) openFiles(editor, projects).catch(reportError);
 });

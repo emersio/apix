@@ -53,10 +53,10 @@ describe("menus", () => {
     expect(labels(menu("Adjustment")).slice(0, 5)).toEqual(["Auto adjust", "Auto pop..", "Auto B&W..", "-", "Brightness and contrast.."]);
   });
 
-  it("keeps every action in the menus, apart from the add menu and one shortcut", () => {
+  it("keeps every action in the menus, apart from the add menu, the AI button and one shortcut", () => {
     const inMenus = new Set(menus.flatMap(entriesOf).map((a) => a.label));
     const missing = all.map((a) => a.label).filter((label) => !inMenus.has(label));
-    expect(missing).toEqual(["Selection to new layer", "Text", "Shape", "Frame", "Image"]);
+    expect(missing).toEqual(["Selection to new layer", "Text", "Shape", "Frame", "Image", "AI prompt"]);
   });
 });
 

@@ -1,5 +1,8 @@
-import { colorSwatch } from "./colorPicker";
-import { button, el } from "./controls";
+import { colorField } from "./colorPicker";
+import { button, checkbox, el, icon } from "./controls";
+import { cancelButton, openFrame } from "./dialogFrame";
+import { icons } from "./icons";
+import { clampSide, MAX_SIDE } from "./sizeMath";
 
 type Preset = [name: string, width: number, height: number, note?: string];
 
@@ -34,8 +37,9 @@ export const NEW_PRESETS: [string, Preset[]][] = [
   ]],
 ];
 
-export const MAX_SIDE = 8192;
 const SHAPE = 40;
+const GLYPHS: Record<string, string> = { Photo: icons.photo, Social: icons.phone, Web: icons.browser, Print: icons.document, Video: icons.play };
+const RECOMMENDED = ["Social", "Social", "Web", "Video", "Video", "Photo", "Photo", "Photo"];
 
 export interface NewDocument {
   name: string;
@@ -44,115 +48,103 @@ export interface NewDocument {
   background: string | null;
 }
 
-function modal(title: string, cls: string) {
-  const dialog = el("dialog", { class: `form-dialog ${cls}` });
-  const close = () => {
-    dialog.close();
-    dialog.remove();
-  };
-  dialog.append(el("h2", {}, title));
-  return { dialog, close };
-}
-
 export function newDocumentDialog(): Promise<NewDocument | null> {
-  return new Promise((resolve) => {
-    const { dialog, close } = modal("New image", "new-dialog");
-    const finish = (result: NewDocument | null) => {
-      close();
-      resolve(result);
-    };
-    const name = el("input", { type: "text", value: "Untitled" });
-    const width = el("input", { type: "number", min: "1", max: String(MAX_SIDE), value: "1920", class: "num" });
-    const height = el("input", { type: "number", min: "1", max: String(MAX_SIDE), value: "1080", class: "num" });
-    const hasBackground = el("input", { type: "checkbox" });
-    let background = "#ffffff";
-    let chosen = background;
-    const color = colorSwatch(() => background, (hex) => (background = hex), () => (chosen = background), () => (background = chosen)).el;
-    color.disabled = true;
-    hasBackground.addEventListener("change", () => (color.disabled = !hasBackground.checked));
+  const name = el("input", { type: "text", value: "Untitled" });
+  const width = el("input", { type: "number", min: "1", max: String(MAX_SIDE), value: "1920", class: "num" });
+  const height = el("input", { type: "number", min: "1", max: String(MAX_SIDE), value: "1080", class: "num" });
+  let background = "#ffffff";
+  let chosen = background;
+  let filled = false;
+  const color = colorField("Color", () => background, (hex) => (background = hex), () => (chosen = background), () => (background = chosen));
+  color.hidden = true;
+  const backgroundSwitch = checkbox("Background", () => filled, (on) => {
+    filled = on;
+    color.hidden = !on;
+  });
 
-    const grid = el("div", { class: "preset-cards" });
-    const tabs = el("div", { class: "preset-tabs" });
-    const showTab = (index: number) => {
-      tabs.querySelectorAll("button").forEach((b, i) => b.classList.toggle("active", i === index));
-      grid.replaceChildren(
-        ...NEW_PRESETS[index][1].map(([label, w, h, note]) => {
-          const s = SHAPE / Math.max(w, h);
-          const shape = el("span", { class: "preset-shape" });
-          shape.style.width = `${Math.max(4, Math.round(w * s))}px`;
-          shape.style.height = `${Math.max(4, Math.round(h * s))}px`;
-          const card = el("button", { type: "button", class: "preset-card" }, el("span", { class: "preset-frame" }, shape), el("strong", {}, label), el("span", {}, note ? `${note} · ${w}×${h} px` : `${w}×${h} px`));
-          card.addEventListener("click", () => {
-            width.value = String(w);
-            height.value = String(h);
-            grid.querySelectorAll(".preset-card").forEach((c) => c.classList.toggle("active", c === card));
-          });
-          return card;
-        }),
-      );
-    };
-    NEW_PRESETS.forEach(([label], i) => tabs.append(button(label, () => showTab(i), "preset-tab")));
-    showTab(0);
+  const grid = el("div", { class: "preset-cards" });
+  const tabs = el("div", { class: "preset-tabs" });
+  const showTab = (index: number) => {
+    tabs.querySelectorAll("button").forEach((b, i) => b.classList.toggle("active", i === index));
+    const [group, presets] = NEW_PRESETS[index];
+    grid.replaceChildren(
+      ...presets.map(([label, w, h, note], i) => {
+        const kind = GLYPHS[group] ? group : RECOMMENDED[i];
+        const s = SHAPE / Math.max(w, h);
+        const shape = el("span", { class: `preset-shape ${kind.toLowerCase()}` }, icon(GLYPHS[kind]));
+        shape.style.width = `${Math.max(16, Math.round(w * s))}px`;
+        shape.style.height = `${Math.max(16, Math.round(h * s))}px`;
+        const card = el("button", { type: "button", class: "preset-card" }, el("span", { class: "preset-frame" }, shape), el("strong", {}, label), el("span", {}, `${note ? `${note} · ` : ""}${w}×${h} px`));
+        card.addEventListener("click", () => {
+          width.value = String(w);
+          height.value = String(h);
+          grid.querySelectorAll(".preset-card").forEach((c) => c.classList.toggle("active", c === card));
+        });
+        return card;
+      }),
+    );
+  };
+  NEW_PRESETS.forEach(([label], i) => tabs.append(button(label, () => showTab(i), "preset-tab")));
+  showTab(0);
 
-    const field = (label: string, control: HTMLElement, unit = "") => el("label", { class: "field" }, el("span", { class: "field-label" }, label), control, unit);
-    const size = (input: HTMLInputElement) => Math.min(MAX_SIDE, Math.max(1, Math.round(+input.value) || 1));
-    dialog.append(
-      tabs,
+  const field = (label: string, control: HTMLElement) => el("label", { class: "field" }, el("span", { class: "field-label" }, label), control);
+  return openFrame<NewDocument>({
+    title: "Create new",
+    cls: "new-dialog",
+    body: [
       el(
         "div",
         { class: "new-body" },
-        grid,
+        el("div", {}, tabs, grid),
         el(
           "div",
           { class: "new-fields" },
-          field("Name", name),
-          field("Width", width, "px"),
-          field("Height", height, "px"),
+          el("label", { class: "field stacked" }, el("span", { class: "field-label" }, "Name"), name),
+          field("Width", width),
+          field("Height", height),
           el("p", { class: "dialog-text" }, `Max ${MAX_SIDE} × ${MAX_SIDE} px`),
-          el("label", { class: "field inline" }, hasBackground, "Background", color),
+          backgroundSwitch,
+          color,
         ),
       ),
-      el(
-        "div",
-        { class: "row end" },
-        button("Cancel", () => finish(null)),
-        button(
-          "Create",
-          () => finish({ name: name.value.trim() || "Untitled", width: size(width), height: size(height), background: hasBackground.checked ? background : null }),
-          "primary",
-        ),
-      ),
-    );
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      finish(null);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+    ],
+    footer: (close) => [
+      cancelButton(close),
+      button("Create", () => close({ name: name.value.trim() || "Untitled", width: clampSide(+width.value), height: clampSide(+height.value), background: filled ? background : null }), "primary"),
+    ],
+  }).result;
 }
 
 export function urlDialog(): Promise<string | null> {
-  return new Promise((resolve) => {
-    const { dialog, close } = modal("Open image URL", "url-dialog");
-    const input = el("input", { type: "url", placeholder: "https://example.com/this-image.jpg" });
-    const finish = (result: string | null) => {
-      close();
-      resolve(result);
-    };
-    const load = button("Load", () => finish(input.value.trim()), "primary");
-    load.disabled = true;
-    input.addEventListener("input", () => (load.disabled = !/^https?:\/\/\S+$/i.test(input.value.trim())));
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !load.disabled) finish(input.value.trim());
-    });
-    dialog.append(el("label", { class: "field url-field" }, el("span", { class: "field-label" }, "Image URL"), input), el("div", { class: "row end" }, button("Cancel", () => finish(null)), load));
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      finish(null);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-    input.focus();
+  const input = el("input", { type: "url", placeholder: "https://example.com/this-image.jpg" });
+  let load: HTMLButtonElement;
+  const { close, result } = openFrame<string>({
+    title: "Open image URL",
+    body: [el("label", { class: "field stacked" }, el("span", { class: "field-label" }, "Image URL"), input)],
+    footer: (close) => [cancelButton(close), (load = button("Load", () => close(input.value.trim()), "primary"))],
   });
+  load!.disabled = true;
+  input.addEventListener("input", () => (load.disabled = !/^https?:\/\/\S+$/i.test(input.value.trim())));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !load.disabled) close(input.value.trim());
+  });
+  input.focus();
+  return result;
+}
+
+export function dropDialog(count: number): Promise<"new" | "add" | null> {
+  const many = count > 1;
+  const choice = (label: string, svg: string, answer: "new" | "add") => {
+    const b = el("button", { type: "button", class: "drop-choice" }, icon(svg), el("span", {}, label));
+    b.addEventListener("click", () => close(answer));
+    return b;
+  };
+  const { close, result } = openFrame<"new" | "add">({
+    title: many ? "Open images" : "Open image",
+    body: [
+      el("p", { class: "drop-text" }, many ? "Add the images to the current document as layers, or open each one on its own?" : "Add the image to the current document as a layer, or open it on its own?"),
+      el("div", { class: "drop-choices" }, choice("Create new", icons.imageNew, "new"), choice("Add current", icons.imageAdd, "add")),
+    ],
+  });
+  return result;
 }

@@ -7,7 +7,7 @@ import {
   upscaleCanvas,
   withProgress,
 } from "./ai";
-import { autoRotate, expandPlan, fillContext, smartLayout, superScaleAllowed } from "./aiGeometry";
+import { autoRotate, expandPlan, fillContext, smartLayout, superScaleAllowed, wholePlan } from "./aiGeometry";
 import { addLayer, compound, pixelsOf, placementOf, replaceCanvas, setLayerProp } from "./commands";
 import { flatten } from "./compose";
 import { cloneCanvas, context, createCanvas, newLayer, type Layer } from "./doc";
@@ -162,8 +162,8 @@ export function smartResize(editor: Editor, width: number, height: number, metho
 
 export async function providerOrSetup(what: string) {
   if (await providerReady()) return true;
-  await preferencesDialog(`${what} needs an AI provider: set a base URL, model and API key.`);
-  return false;
+  await preferencesDialog("ai", `${what} needs an AI provider: set a base URL, model and API key.`);
+  return providerReady();
 }
 
 function blurMask(mask: Uint8Array, w: number, h: number, r: number, passes = 2) {
@@ -215,19 +215,33 @@ export async function generateFill(editor: Editor, prompt: string): Promise<{ ca
   return { canvas: back, rect };
 }
 
-export function applyFill(editor: Editor, fill: { canvas: HTMLCanvasElement; rect: Rect }, asLayer: boolean) {
+export async function generateWhole(editor: Editor, prompt: string): Promise<{ canvas: HTMLCanvasElement; rect: Rect } | null> {
+  const doc = editor.doc;
+  if (!doc) return null;
+  const { rect, size } = wholePlan(doc.width, doc.height);
+  const region = createCanvas(rect.w, rect.h);
+  context(region).drawImage(flatten(doc, null), -rect.x, -rect.y);
+  const result = await generativeEdit(scaled(region, size.w, size.h), createCanvas(size.w, size.h), prompt, `${size.w}x${size.h}`);
+  const canvas = createCanvas(doc.width, doc.height);
+  const ctx = context(canvas);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(result, rect.x, rect.y, rect.w, rect.h);
+  return { canvas, rect: { x: 0, y: 0, w: doc.width, h: doc.height } };
+}
+
+export function applyFill(editor: Editor, fill: { canvas: HTMLCanvasElement; rect: Rect }, asLayer: boolean, label: string) {
   const doc = editor.doc;
   if (!doc) return;
   if (asLayer) {
     const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
-    editor.exec(addLayer("Generative fill", doc, newLayer("Generative fill", fill.canvas, fill.rect.x, fill.rect.y), above));
+    editor.exec(addLayer(label, doc, newLayer(label, fill.canvas, fill.rect.x, fill.rect.y), above));
     return;
   }
-  const layer = editor.pixelLayer("Generative fill");
+  const layer = editor.pixelLayer(label);
   if (!layer) return;
   const r = intersect({ x: fill.rect.x - layer.x, y: fill.rect.y - layer.y, w: fill.rect.w, h: fill.rect.h }, { x: 0, y: 0, w: layer.canvas.width, h: layer.canvas.height });
   if (!r) return editor.notify("The selection is outside the active layer.");
-  editor.exec(paintStep("Generative fill", pixelsOf(layer), r, (ctx) => ctx.drawImage(fill.canvas, fill.rect.x - layer.x, fill.rect.y - layer.y)));
+  editor.exec(paintStep(label, pixelsOf(layer), r, (ctx) => ctx.drawImage(fill.canvas, fill.rect.x - layer.x, fill.rect.y - layer.y)));
 }
 
 export const EXPAND_PROMPT = "Extend the scene naturally beyond its borders, matching the existing content, lighting and perspective.";

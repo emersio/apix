@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { context, createCanvas } from "./doc";
-import { button, el } from "./ui/controls";
+import { el } from "./ui/controls";
+import { askFrame } from "./ui/dialogFrame";
 
 export const MASK_SIZE = 1024;
 const SETTINGS_KEY = "apix.ai";
@@ -18,6 +19,7 @@ export function providerSettings(): ProviderSettings {
 
 export function saveProviderSettings(s: ProviderSettings) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ baseUrl: s.baseUrl.trim(), model: s.model.trim() }));
+  providerChanged();
 }
 
 export interface ModelStatus {
@@ -30,8 +32,12 @@ export interface ModelStatus {
 export type KeyState = "saved" | "session" | "none";
 
 export const keyState = () => invoke<KeyState>("ai_key_state");
-export const setKey = (key: string) => invoke<KeyState>("ai_key_set", { key });
-export const clearKey = () => invoke<void>("ai_key_clear");
+const providerListeners = new Set<() => void>();
+export const onProviderChange = (fn: () => void) => void providerListeners.add(fn);
+const providerChanged = () => providerListeners.forEach((fn) => fn());
+
+export const setKey = (key: string) => invoke<KeyState>("ai_key_set", { key }).finally(providerChanged);
+export const clearKey = () => invoke<void>("ai_key_clear").finally(providerChanged);
 export const modelsStatus = () => invoke<ModelStatus[]>("models_status");
 export const removeModel = (id: string) => invoke<void>("model_remove", { id });
 
@@ -51,7 +57,7 @@ export async function downloadModel(id: string, onProgress: (f: number) => void)
 export async function withProgress<T>(label: string, task: (progress: (f: number) => void) => Promise<T>): Promise<T> {
   const bar = el("progress", { max: 1, value: 0 });
   bar.removeAttribute("value");
-  const dialog = el("dialog", { class: "form-dialog progress-dialog" }, el("h2", {}, label), bar);
+  const dialog = el("dialog", { class: "frame progress-dialog" }, el("h2", {}, label), el("div", { class: "frame-body" }, bar));
   dialog.addEventListener("cancel", (e) => e.preventDefault());
   document.body.append(dialog);
   dialog.showModal();
@@ -68,7 +74,7 @@ export async function ensureModels(ids: string[], purpose: string): Promise<bool
   const missing = status.filter((m) => ids.includes(m.id) && !m.present);
   if (!missing.length) return true;
   const total = missing.reduce((s, m) => s + m.size, 0);
-  const ok = await confirmDialog(
+  const ok = await askFrame(
     "Download model",
     `${purpose} runs on this computer and needs ${missing.map((m) => m.name).join(" and ")} (${megabytes(total)}), downloaded once from huggingface.co.`,
     "Download",
@@ -76,24 +82,6 @@ export async function ensureModels(ids: string[], purpose: string): Promise<bool
   if (!ok) return false;
   for (const m of missing) await withProgress(`Downloading ${m.name}…`, (p) => downloadModel(m.id, p));
   return true;
-}
-
-export function confirmDialog(title: string, text: string, confirm: string): Promise<boolean> {
-  const dialog = el("dialog", { class: "form-dialog" });
-  return new Promise((resolve) => {
-    const close = (v: boolean) => {
-      dialog.close();
-      dialog.remove();
-      resolve(v);
-    };
-    dialog.append(el("h2", {}, title), el("p", { class: "dialog-text" }, text), el("div", { class: "row end" }, button("Cancel", () => close(false)), button(confirm, () => close(true), "primary")));
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close(false);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
 }
 
 const rgbaOf = (canvas: HTMLCanvasElement) => new Uint8Array(context(canvas).getImageData(0, 0, canvas.width, canvas.height).data.buffer);

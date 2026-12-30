@@ -1,13 +1,15 @@
 import { addLayer, changeSelection, compound, deleteLayer, maskOf, pixelEdit, pixelsOf, placementOf, replaceCanvas, type Surface } from "./commands";
 import { maskValue, opaqueCanvas, paintMask } from "./masks";
 import { changeVector, rendered, stateOf, transformVector } from "./vector";
-import { context, createCanvas, flipCanvas, newLayer, rotateCanvas } from "./doc";
+import { cloneCanvas, context, createCanvas, flipCanvas, newLayer, rotateCanvas, type Layer } from "./doc";
+import { fillStyle } from "./gradient";
 import type { Editor } from "./editor";
 import { carry } from "./origin";
 import type { Rect } from "./geometry";
 import type { Command } from "./history";
 import { cropMask, maskCanvas } from "./selection";
-import { maskBounds, strokeMask, type Axis, type StrokePosition, type Turn } from "./transform";
+import { maskBounds, strokeMask, type Axis, type Turn } from "./transform";
+import type { FillChoice, StrokeChoice } from "./ui/paintDialogs";
 
 interface Clip {
   canvas: HTMLCanvasElement;
@@ -138,42 +140,73 @@ export function pasteInternal(editor: Editor) {
   editor.exec(addLayer("Paste", doc, layer, above));
 }
 
-export function fill(editor: Editor, color: string, opacity: number) {
+export function layerIsEmpty(layer: Layer) {
+  const { data } = context(layer.canvas).getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+  for (let i = 3; i < data.length; i += 4) if (data[i]) return false;
+  return true;
+}
+
+export function fill(editor: Editor, v: FillChoice) {
   const t = target(editor, "Fill");
   if (!t) return;
   const r = coveredRect(editor, t);
   if (!r) return;
   if (editor.editingMask) {
     const coverage = t.sel ? maskCanvas(t.sel, t.w, t.h) : opaqueCanvas(t.w, t.h);
-    editor.exec(paintStep("Fill mask", maskOf(t.layer), r, (ctx) => paintMask(ctx, coverage, opacity / 100, maskValue(color))));
+    editor.exec(paintStep("Fill mask", maskOf(t.layer), r, (ctx) => paintMask(ctx, coverage, v.opacity / 100, maskValue(v.fill as string))));
     return;
   }
-  const shape = t.sel ? tinted(t.sel, t.w, t.h, color) : null;
+  const paint = createCanvas(t.w, t.h);
+  const pc = context(paint);
+  pc.fillStyle = fillStyle(pc, v.fill, t.w, t.h);
+  pc.fillRect(0, 0, t.w, t.h);
+  if (t.sel) {
+    pc.globalCompositeOperation = "destination-in";
+    pc.drawImage(maskCanvas(t.sel, t.w, t.h), 0, 0);
+  }
+  const draw = (ctx: CanvasRenderingContext2D) => {
+    ctx.globalAlpha = v.opacity / 100;
+    ctx.globalCompositeOperation = v.blend;
+    ctx.drawImage(paint, 0, 0);
+  };
+  if (!v.preserve) return editor.exec(paintStep("Fill", pixelsOf(t.layer), r, draw));
+  const mixed = cloneCanvas(t.layer.canvas);
+  const mc = context(mixed);
+  draw(mc);
+  mc.globalAlpha = 1;
+  mc.globalCompositeOperation = "destination-in";
+  mc.drawImage(t.layer.canvas, 0, 0);
   editor.exec(
     paintStep("Fill", pixelsOf(t.layer), r, (ctx) => {
-      ctx.globalAlpha = opacity / 100;
-      if (shape) ctx.drawImage(shape, 0, 0);
-      else {
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, t.w, t.h);
-      }
+      ctx.clearRect(0, 0, t.w, t.h);
+      ctx.drawImage(mixed, 0, 0);
     }),
   );
 }
 
-export function stroke(editor: Editor, color: string, width: number, position: StrokePosition) {
+export function stroke(editor: Editor, v: StrokeChoice) {
   const t = target(editor, "Stroke");
   if (!t?.doc.selection) return;
   const { doc } = t;
-  const band = strokeMask(doc.selection!.mask, doc.width, doc.height, width, position);
+  const band = strokeMask(doc.selection!.mask, doc.width, doc.height, v.width, v.position);
   const local = cropMask(band, doc.width, doc.height, t.layer.x, t.layer.y, t.w, t.h);
-  const r = maskBounds(local, t.w, t.h);
+  const r = maskBounds(v.only ? local.map((a, i) => Math.max(a, t.sel![i])) : local, t.w, t.h);
   if (!r) {
     editor.notify("The stroke falls outside the active layer.");
     return;
   }
-  const shape = tinted(local, t.w, t.h, color);
-  editor.exec(paintStep("Stroke", pixelsOf(t.layer), r, (ctx) => ctx.drawImage(shape, 0, 0)));
+  const shape = tinted(local, t.w, t.h, v.color);
+  editor.exec(
+    paintStep("Stroke", pixelsOf(t.layer), r, (ctx) => {
+      if (v.only) {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.drawImage(maskCanvas(t.sel!, t.w, t.h), 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      ctx.globalAlpha = v.opacity / 100;
+      ctx.drawImage(shape, 0, 0);
+    }),
+  );
 }
 
 export function rotateLayer(editor: Editor, turn: Turn) {

@@ -63,7 +63,8 @@ describe("adjustments", () => {
   });
 
   it("maps levels endpoints", () => {
-    const p = { inBlack: 50, gamma: 1, inWhite: 200, outBlack: 0, outWhite: 255 };
+    const p = defaults(op("levels").params);
+    Object.assign(p.levels.rgb, { inBlack: 50, inWhite: 200 });
     expect(px(op("levels").run(solid(1, 1, [50, 125, 200, 255]), p))).toEqual([0, 128, 255, 255]);
   });
 

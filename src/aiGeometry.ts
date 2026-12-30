@@ -37,6 +37,12 @@ export function fillContext(sel: Rect, width: number, height: number) {
   return { rect: toAspect(grown, size, width, height), size };
 }
 
+export function wholePlan(width: number, height: number) {
+  const size = nearestEditSize(width, height);
+  const rect = toAspect({ x: 0, y: 0, w: width, h: height }, size, width, height);
+  return { rect, size, softer: rect.w > size.w * 1.05 };
+}
+
 export function expandPlan(oldW: number, oldH: number, newW: number, newH: number) {
   const offset = { x: Math.round((newW - oldW) / 2), y: Math.round((newH - oldH) / 2) };
   const size = nearestEditSize(newW, newH);
