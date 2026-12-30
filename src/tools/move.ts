@@ -11,6 +11,7 @@ import { prefs, setPref } from "../prefs";
 import { layersAt, movable, pick, picked, togglePick } from "../picked";
 import { cropMask, isEmpty, makeSelection, maskCanvas } from "../selection";
 import { snapMove, type Guide } from "../snap";
+import { quadBounds } from "../transform";
 import { button, checkbox, el, icon, popup, segmented } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { theme } from "../ui/theme";
@@ -37,7 +38,7 @@ type Gesture =
   | { kind: "box"; origin: ToolEvent; grab: Grab; start: Box; now: Box; parts: { layer: Layer; box: Box; draw: ReturnType<typeof liveImage> }[] }
   | { kind: "band"; origin: ToolEvent; to: ToolEvent };
 
-const boundsOf = (l: Layer): Rect => ({ x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height });
+const boundsOf = (l: Layer): Rect => (l.vector ? quadBounds(corners(sourceOf(l).box)) : { x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height });
 
 export function moveTool(editor: Editor, startTransform: (mode: "free" | "distort") => void = () => {}): Tool {
   const o = { aspect: "fixed" as "fixed" | "free", auto: true };
