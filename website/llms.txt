@@ -2,7 +2,7 @@
 
 > A free, open-source image editor for Windows, macOS and Linux, with layers, masks, 26 tools, 21 adjustments, 37 filters and AI that runs on your own computer.
 
-Selecting a subject, cutting it out, splitting a photo into layers and enlarging an image up to 8× run on on-device models, which Apix downloads when asked. Generative fill and expand work with an image-editing provider the user chooses, with their own key. Projects save as OpenRaster (.ora), and finished images as JPG, PNG, WebP or PDF. There is no account, no analytics and no update check.
+Selecting a subject, cutting it out, splitting a photo into layers and enlarging an image up to 8× run on on-device models, which Apix downloads when asked. Generative fill, generative expand and the AI prompt work with an image-editing provider the user chooses, with their own key. Projects save as OpenRaster (.ora), and finished images as JPG, PNG, WebP or PDF. There is no account, no analytics and no update check.
 
 License: GPL-3.0-or-later, with an additional permission for two Microsoft components.
 
