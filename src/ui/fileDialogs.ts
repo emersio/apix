@@ -1,3 +1,4 @@
+import { colorSwatch } from "./colorPicker";
 import { button, el } from "./controls";
 
 type Preset = [name: string, width: number, height: number, note?: string];
@@ -64,7 +65,10 @@ export function newDocumentDialog(): Promise<NewDocument | null> {
     const width = el("input", { type: "number", min: "1", max: String(MAX_SIDE), value: "1920", class: "num" });
     const height = el("input", { type: "number", min: "1", max: String(MAX_SIDE), value: "1080", class: "num" });
     const hasBackground = el("input", { type: "checkbox" });
-    const color = el("input", { type: "color", value: "#ffffff", disabled: true });
+    let background = "#ffffff";
+    let chosen = background;
+    const color = colorSwatch(() => background, (hex) => (background = hex), () => (chosen = background), () => (background = chosen)).el;
+    color.disabled = true;
     hasBackground.addEventListener("change", () => (color.disabled = !hasBackground.checked));
 
     const grid = el("div", { class: "preset-cards" });
@@ -114,7 +118,7 @@ export function newDocumentDialog(): Promise<NewDocument | null> {
         button("Cancel", () => finish(null)),
         button(
           "Create",
-          () => finish({ name: name.value.trim() || "Untitled", width: size(width), height: size(height), background: hasBackground.checked ? color.value : null }),
+          () => finish({ name: name.value.trim() || "Untitled", width: size(width), height: size(height), background: hasBackground.checked ? background : null }),
           "primary",
         ),
       ),

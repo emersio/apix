@@ -7,6 +7,7 @@ const OTHER: [string, string][] = [
   ["Pan", "Space"],
   ["Brush size down / up by 10", ",  ."],
   ["Brush size down / up", "[  ]"],
+  ["Brush softness up / down", "Shift+,  Shift+."],
   ["Swap colors", "X"],
   ["Move the layer by 1 px (Arrange)", "Arrow keys"],
   ["Move the layer by 10 px (Arrange)", "Shift+Arrow keys"],

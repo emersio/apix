@@ -1,15 +1,17 @@
+import { newBrush, type Point } from "../brush";
 import type { Editor } from "../editor";
+import { unionPoint } from "../geometry";
 import { hexToRgb, mulberry32 } from "../ops/img";
 import { slider } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { choice } from "./select";
-import { roundStroke, strokeTool, type Point } from "./paint";
+import { roundStroke, strokeTool } from "./paint";
 import type { Tool } from "./tool";
 
 export type PenVariant = "plain" | "neon" | "sketchy" | "parallel" | "trail" | "shaded" | "furry" | "crayon" | "ink";
 
 const VARIANTS: [PenVariant, string][] = [
-  ["plain", "Plain"], ["neon", "Neon"], ["sketchy", "Sketchy"], ["parallel", "Parallel"], ["trail", "Trail"],
+  ["sketchy", "Sketchy"], ["plain", "Plain"], ["neon", "Neon"], ["parallel", "Parallel"], ["trail", "Trail"],
   ["shaded", "Shaded"], ["furry", "Furry"], ["crayon", "Crayon"], ["ink", "Ink"],
 ];
 
@@ -39,13 +41,14 @@ export function penTool(editor: Editor): Tool {
       return d > 0 && d < reach ? [{ q, d }] : [];
     });
 
-  function segment(ctx: CanvasRenderingContext2D, from: Point, to: Point, size: number): number {
+  function draw(ctx: CanvasRenderingContext2D, from: Point, to: Point, size: number): number {
     path.push(to);
     const amount = o.amount / 100;
     const reach = 20 + amount * 100;
     switch (o.variant) {
       case "plain":
-        return roundStroke.segment(ctx, from, to, size);
+        roundStroke.segment(ctx, from, to, size);
+        return size / 2;
       case "neon": {
         ctx.save();
         ctx.shadowColor = editor.primary;
@@ -126,7 +129,7 @@ export function penTool(editor: Editor): Tool {
     label: "Pen",
     key: "p",
     icon: icons.pen,
-    size: 3,
+    brush: newBrush(3),
     op: "source-over",
     maskColor: () => editor.primary,
     options: () => [
@@ -137,9 +140,12 @@ export function penTool(editor: Editor): Tool {
       path = [p];
       width = 0;
       rnd = mulberry32(7);
-      return o.variant === "plain" || o.variant === "ink" ? roundStroke.begin(ctx, p, size) : size;
+      return o.variant === "plain" || o.variant === "ink" ? roundStroke.begin(ctx, p, size) : unionPoint(null, p.x, p.y, size + 1);
     },
-    segment,
+    segment(ctx, from, to, size) {
+      const reach = draw(ctx, from, to, size) + 2;
+      return unionPoint(unionPoint(null, from.x, from.y, reach), to.x, to.y, reach);
+    },
   });
 }
 

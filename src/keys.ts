@@ -20,3 +20,8 @@ export function sizeAfterKey(key: string, size: number): number | null {
   const change = ({ ",": -10, ".": 10, "[": -fine, "]": fine } as Record<string, number>)[key];
   return change === undefined ? null : Math.min(1000, Math.max(1, size + change));
 }
+
+export function softnessAfterKey(code: string, shift: boolean, softness: number): number | null {
+  const change = shift ? ({ Comma: 10, Period: -10 } as Record<string, number>)[code] : undefined;
+  return change === undefined ? null : Math.min(100, Math.max(0, softness + change));
+}

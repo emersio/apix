@@ -63,6 +63,7 @@ flowchart LR
 | `selection.ts`, `transform.ts`, `geometry.ts`, `view.ts` | Selection masks (combine modes, magic wand, marching-ant edges, run-length encoding), mask geometry, the distance transform and homographies, rects, and view math. |
 | `vector.ts` | Text, shape and frame layers: their content, layout and `renderVector`. |
 | `retouch.ts`, `inpaint.ts`, `inpaintWorker.ts`, `cutout.ts` | Heal, liquify and disperse math; a multi-scale PatchMatch fill, run in a worker of its own per call; and the cutout tool's mask math. |
+| `brush.ts`, `color.ts`, `gradient.ts` | The brush every painting and retouching tool shares (size, softness, step, angle, roundness, hard tip), with its stamp, dab spacing, mirroring and scatter; HSB, hex and matching colors; and gradient stops, presets and fills for text and shapes. |
 | `actions.ts` | Every menu action with its shortcuts and enabled test, and the menus and their submenus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
 | `keys.ts` | How shortcuts are named (as written on Windows and Linux, and as ⌘, ⌥, ⇧ and ⌃ on a Mac), which action a key runs when several share it (the first one enabled), and the brush size keys. |
 | `io.ts` | Open (one tab per file), open as layer, open a URL, save behind a progress dialog, quick PNG export, print, picking a `.cube` LUT, the files the system opened with Apix, and closing tabs after asking about each unsaved one. |
@@ -79,6 +80,7 @@ flowchart LR
 | `ui/tabbar.ts`, `ui/popupMenu.ts`, `ui/layerDrag.ts` | The tab bar, shown from two open images (switching, reordering, closing, its right-click menu, the list of all tabs, and file drops), a menu shown at a point, and dragging a layer onto another tab's canvas. |
 | `ui/opDialog.ts`, `ui/paramControls.ts`, `ui/curveEditor.ts` | The dialog for an op, with controls built from its params, a histogram and the curve editor. |
 | `ui/aiDialogs.ts`, `ui/preferences.ts` | The AI dialogs, and Preferences: the theme, the provider's base URL, model and key, and downloading and removing models. |
+| `ui/brushPicker.ts`, `ui/colorPicker.ts`, `ui/gradientEditor.ts`, `ui/fillPicker.ts` | The brush pop-out, the color dialog and the swatches that open it, the gradient ramp with its presets, and the color-or-gradient dialog for text and shapes. Recent colors are kept in `localStorage`. |
 | Other `ui/*.ts` | New document and URL dialogs, save options and the unsaved prompt, size dialogs, a generic form dialog, shortcuts, license, vector controls, and shared controls and icons. |
 
 ### Around them

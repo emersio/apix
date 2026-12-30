@@ -177,7 +177,7 @@ function toolEvent(e: PointerEvent | MouseEvent): ToolEvent {
   const sx = e.clientX - r.left;
   const sy = e.clientY - r.top;
   const d = toDoc(editor.view, sx, sy);
-  return { x: d.x, y: d.y, sx, sy, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
+  return { x: d.x, y: d.y, sx, sy, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, pressure: e instanceof PointerEvent && e.pointerType === "pen" ? e.pressure : 1 };
 }
 
 function updateCursor(e: ToolEvent) {

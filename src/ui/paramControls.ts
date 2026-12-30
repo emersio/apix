@@ -1,4 +1,5 @@
 import { defaults, type CurveSet, type Lut3D, type Param, type Params } from "../ops/types";
+import { colorSwatch } from "./colorPicker";
 import { button, el, slider } from "./controls";
 import { curveEditor } from "./curveEditor";
 
@@ -33,13 +34,17 @@ export function buildControls(params: Param[], values: Params, onChange: () => v
       controls.push(el("label", { class: "field" }, p.label, sel));
       resetters.push(() => (sel.value = values[p.key]));
     } else if (p.kind === "color") {
-      const input = el("input", { type: "color", value: values[p.key] });
-      input.addEventListener("input", () => {
-        values[p.key] = input.value;
+      let before = values[p.key];
+      const set = (hex: string) => {
+        values[p.key] = hex;
         onChange();
+      };
+      const swatch = colorSwatch(() => values[p.key], set, () => (before = values[p.key]), () => set(before));
+      controls.push(el("label", { class: "field" }, p.label, swatch.el));
+      resetters.push(() => {
+        before = values[p.key];
+        swatch.sync();
       });
-      controls.push(el("label", { class: "field" }, p.label, input));
-      resetters.push(() => (input.value = values[p.key]));
     } else if (p.kind === "curves") {
       const editor = curveEditor(values[p.key] as CurveSet, opts.histogram ?? new Uint32Array(256), onChange);
       controls.push(editor.el);

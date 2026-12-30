@@ -1,12 +1,13 @@
 import { autoMask } from "../aiFeatures";
+import { newBrush, stepOf, tipAt } from "../brush";
 import { placementOf, replaceCanvas } from "../commands";
 import { applyRamp, gradientRamp, paintCoverage, startMask } from "../cutout";
 import { context, createCanvas, type Layer } from "../doc";
 import type { Editor } from "../editor";
 import { applyMask, extractMask, invertLayerMask, maskToSelection, opaqueCanvas } from "../masks";
 import { gaussPlane, type Img } from "../ops/img";
-import { falloff } from "../retouch";
 import { floodSelect, maskCanvas, maskFromCanvas } from "../selection";
+import { brushKey, brushPicker } from "../ui/brushPicker";
 import { button, checkbox, el, popover, segmented, slider } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { toScreen } from "../view";
@@ -42,7 +43,6 @@ export function cutoutTool(editor: Editor): Tool {
     lineWidth: 20,
     tolerance: 32,
     contiguous: true,
-    size: 40,
     opacity: 100,
     feather: 0,
     radial: false,
@@ -57,6 +57,8 @@ export function cutoutTool(editor: Editor): Tool {
     work: Uint8Array;
     shown: HTMLCanvasElement;
   } | null = null;
+  const brush = newBrush(40, 10);
+  let sizeControl: { sync(): void } | null = null;
   let hintCache: { canvas: HTMLCanvasElement; mask: HTMLCanvasElement; out: HTMLCanvasElement } | null = null;
 
   const layerOf = () => editor.pixelLayer("Cutout");
@@ -86,7 +88,7 @@ export function cutoutTool(editor: Editor): Tool {
 
   function dab(x: number, y: number) {
     const s = g!;
-    const r = o.size / 2;
+    const r = brush.size / 2;
     const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
     const x1 = Math.min(s.w, Math.ceil(x + r)), y1 = Math.min(s.h, Math.ceil(y + r));
     if (x1 <= x0 || y1 <= y0) return;
@@ -95,7 +97,7 @@ export function cutoutTool(editor: Editor): Tool {
     for (let yy = y0; yy < y1; yy++) {
       for (let xx = x0; xx < x1; xx++) {
         const i = yy * s.w + xx;
-        const c = Math.round(falloff(Math.hypot(xx + 0.5 - x, yy + 0.5 - y), r, 0.8) * 255);
+        const c = Math.round(tipAt(brush, xx + 0.5 - x, yy + 0.5 - y) * 255);
         if (c > s.coverage[i]) {
           s.coverage[i] = c;
           const a = (c / 255) * (o.opacity / 100);
@@ -186,7 +188,7 @@ export function cutoutTool(editor: Editor): Tool {
       const p = { x: e.x - g.layer.x, y: e.y - g.layer.y };
       if (o.kind === "brush") {
         const last = g.points[g.points.length - 1];
-        const step = Math.max(1, o.size * 0.2);
+        const step = stepOf(brush);
         const dist = Math.hypot(p.x - last.x, p.y - last.y);
         if (dist < step) return;
         const n = Math.floor(dist / step);
@@ -208,6 +210,12 @@ export function cutoutTool(editor: Editor): Tool {
       if (mask) commit(s.layer, mask);
       else editor.requestRender();
     },
+    keydown(e) {
+      if (o.kind !== "brush" || !brushKey(e, brush)) return false;
+      sizeControl?.sync();
+      editor.requestRender();
+      return true;
+    },
     deactivate() {
       g = null;
       hintCache = null;
@@ -223,7 +231,7 @@ export function cutoutTool(editor: Editor): Tool {
         ctx.restore();
       }
       if (o.kind === "brush" || o.kind === "wand") {
-        if (o.kind === "brush") brushCursor(ctx, editor, o.size / 2);
+        if (o.kind === "brush") brushCursor(ctx, editor, brush.size / 2, brush);
         return;
       }
       if (!g || g.points.length < 2) return;
@@ -244,6 +252,8 @@ export function cutoutTool(editor: Editor): Tool {
       ctx.restore();
     },
     options() {
+      const size = brushPicker(brush, () => editor.requestRender());
+      sizeControl = size;
       const sections: Record<Kind, HTMLElement> = {
         shape: el(
           "span",
@@ -262,10 +272,7 @@ export function cutoutTool(editor: Editor): Tool {
         brush: el(
           "span",
           { class: "options" },
-          slider("Brush", 1, 1000, () => o.size, (v) => {
-            o.size = v;
-            editor.requestRender();
-          }, "px").el,
+          size.el,
           slider("Opacity", 1, 100, () => o.opacity, (v) => (o.opacity = v), "%").el,
         ),
         lasso: el("span", { class: "options" }, slider("Feather", 0, 250, () => o.feather, (v) => (o.feather = v), "px").el),
