@@ -1,10 +1,10 @@
 import { pixelEdit, pixelsOf } from "../commands";
 import { context, createCanvas, type Layer } from "../doc";
 import type { Editor } from "../editor";
-import { intersect, type Rect } from "../geometry";
-import { sizeAfterKey } from "../keys";
-import { falloff } from "../retouch";
+import { newBrush, stepOf, tipAt, type Brush } from "../brush";
+import { intersect, union, type Rect } from "../geometry";
 import { cropMask, isEmpty } from "../selection";
+import { brushKey, brushPicker } from "../ui/brushPicker";
 import { el, slider } from "../ui/controls";
 import { brushCursor } from "./cursor";
 import type { Tool, ToolEvent } from "./tool";
@@ -18,9 +18,10 @@ export interface DabStroke {
   work: Uint8ClampedArray<ArrayBuffer>;
   orig: Uint8ClampedArray<ArrayBuffer>;
   sel: Uint8Array | null;
+  brush: Brush;
   radius: number;
   strength: number;
-  hardness: number;
+  coverage: Float32Array | null;
   last: { x: number; y: number } | null;
   dirty: Rect | null;
 }
@@ -32,13 +33,16 @@ export interface DabSpec {
   icon: string;
   size: number;
   strength: number;
-  spacing?: number;
-  hardness?: () => number;
+  softness: number;
+  step?: number;
+  picker?: boolean;
+  opacity?: boolean;
   continuous?: () => boolean;
   options?: () => HTMLElement[];
   start?(s: DabStroke, e: ToolEvent): boolean;
   dab(s: DabStroke, x: number, y: number): Rect | null | void;
   finish?(s: DabStroke): Rect | null | void;
+  extra?: () => HTMLElement[];
   after?(): void;
   overlay?(ctx: CanvasRenderingContext2D): void;
   click?(e: ToolEvent): boolean;
@@ -52,12 +56,19 @@ export function eachInDab(s: DabStroke, cx: number, cy: number, fn: (i: number, 
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const i = y * s.w + x;
-      let wgt = falloff(Math.hypot(x + 0.5 - cx, y + 0.5 - cy), r, s.hardness) * s.strength;
+      let wgt = tipAt(s.brush, x + 0.5 - cx, y + 0.5 - cy);
+      if (!s.coverage) wgt *= s.strength;
       if (s.sel) wgt *= s.sel[i] / 255;
       if (wgt > 0) fn(i, wgt, x, y);
     }
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+export function cover(s: DabStroke, i: number, wgt: number) {
+  const c = s.coverage!;
+  c[i] = 1 - (1 - c[i]) * (1 - wgt);
+  return c[i] * s.strength;
 }
 
 export function sliceRect(data: Uint8ClampedArray, w: number, rect: Rect) {
@@ -81,18 +92,13 @@ export function regionCopy(s: DabStroke, rect: Rect) {
   };
 }
 
-const union = (a: Rect | null, b: Rect): Rect => {
-  if (!a) return b;
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-};
-
-export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => DabStroke | null } {
-  const settings = { size: spec.size, strength: spec.strength };
+export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => DabStroke | null; brush: Brush } {
+  const brush = newBrush(spec.size, spec.softness, spec.step ?? 20);
+  const settings = { strength: spec.strength };
   let stroke: DabStroke | null = null;
   let preview: HTMLCanvasElement | null = null;
   let repeat: ReturnType<typeof setTimeout> | undefined;
-  let sizeControl: ReturnType<typeof slider> | null = null;
+  let sizeControl: { sync(): void } | null = null;
 
   function flush(r: Rect) {
     if (!stroke || !preview) return;
@@ -119,6 +125,7 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
     icon: spec.icon,
     cursor: "crosshair",
     stroke: () => stroke,
+    brush,
 
     down(e) {
       if (spec.click?.(e)) return;
@@ -139,9 +146,10 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
       const s: DabStroke = {
         layer, w, h, sel, orig,
         work: new Uint8ClampedArray(orig),
-        radius: settings.size / 2,
+        brush,
+        radius: brush.size / 2,
         strength: settings.strength / 100,
-        hardness: spec.hardness?.() ?? 0,
+        coverage: spec.opacity ? new Float32Array(w * h) : null,
         last: null,
         dirty: null,
       };
@@ -158,7 +166,7 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
       if (!stroke?.last) return;
       const x = e.x - stroke.layer.x;
       const y = e.y - stroke.layer.y;
-      const step = Math.max(1, settings.size * (spec.spacing ?? 0.25));
+      const step = stepOf(brush);
       const dist = Math.hypot(x - stroke.last.x, y - stroke.last.y);
       if (dist < step) return;
       const n = Math.floor(dist / step);
@@ -184,26 +192,25 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
     },
 
     overlay(ctx) {
-      brushCursor(ctx, editor, settings.size / 2);
+      brushCursor(ctx, editor, brush.size / 2, brush);
       spec.overlay?.(ctx);
     },
 
     keydown(e) {
-      const size = sizeAfterKey(e.key, settings.size);
-      if (size === null) return false;
-      settings.size = size;
+      if (!brushKey(e, brush, spec.picker !== false)) return false;
       sizeControl?.sync();
       editor.requestRender();
       return true;
     },
 
     options() {
-      sizeControl = slider("Size", 1, 1000, () => settings.size, (v) => {
-        settings.size = v;
+      const size = spec.picker !== false ? brushPicker(brush, () => editor.requestRender()) : slider("Size", 1, 1000, () => brush.size, (v) => {
+        brush.size = v;
         editor.requestRender();
       }, "px");
-      const strength = slider("Strength", 1, 100, () => settings.strength, (v) => (settings.strength = v), "%");
-      return el("div", { class: "options" }, ...(spec.options?.() ?? []), sizeControl.el, strength.el);
+      sizeControl = size;
+      const strength = slider(spec.opacity ? "Opacity" : "Strength", 1, 100, () => settings.strength, (v) => (settings.strength = v), "%");
+      return el("div", { class: "options" }, ...(spec.options?.() ?? []), size.el, strength.el, ...(spec.extra?.() ?? []));
     },
   };
 }

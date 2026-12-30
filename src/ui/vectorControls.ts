@@ -1,12 +1,15 @@
 import type { Layer } from "../doc";
 import type { Editor } from "../editor";
+import { colorField } from "./colorPicker";
+import { fillField } from "./fillPicker";
 import { applyState, changeVector, FONTS, rendered, stateOf, type FrameContent, type ShapeContent, type Styles, type TextContent, type Vector, type VectorState } from "../vector";
-import { checkbox, colorField, el, popover, segmented, slider, toggle } from "./controls";
+import { checkbox, el, popover, segmented, slider, toggle } from "./controls";
 
 export interface Target<V extends Vector> {
   get(): V;
   live(change: (v: V) => V): void;
   commit(label: string): void;
+  cancel(): void;
 }
 
 export function layerTarget<V extends Vector>(editor: Editor, layer: Layer): Target<V> {
@@ -23,11 +26,29 @@ export function layerTarget<V extends Vector>(editor: Editor, layer: Layer): Tar
       editor.record(changeVector(label, layer, start, stateOf(layer)));
       start = null;
     },
+    cancel() {
+      if (!start) return;
+      applyState(layer, start);
+      start = null;
+      editor.requestRender();
+    },
   };
 }
 
 export function defaultsTarget<V extends Vector>(box: { value: V }): Target<V> {
-  return { get: () => box.value, live: (change) => (box.value = change(box.value)), commit: () => {} };
+  let start: V | null = null;
+  return {
+    get: () => box.value,
+    live(change) {
+      start ??= box.value;
+      box.value = change(box.value);
+    },
+    commit: () => (start = null),
+    cancel() {
+      if (start) box.value = start;
+      start = null;
+    },
+  };
 }
 
 const now = <V extends Vector>(t: Target<V>, label: string, change: (v: V) => V) => {
@@ -56,11 +77,11 @@ export function styleControls<V extends Vector>(t: Target<V>): HTMLElement {
   return popover("Styles", () => [
     el("h3", {}, "Outline"),
     checkbox("Show outline", () => styles().outline.on, (on) => now(t, "Outline", outline({ on }))),
-    colorField("Color", () => styles().outline.color, (color) => t.live(outline({ color })), () => t.commit("Outline color")),
+    colorField("Color", () => styles().outline.color, (color) => t.live(outline({ color })), () => t.commit("Outline color"), () => t.cancel()),
     slider("Width", 1, 100, () => styles().outline.width, (width) => t.live(outline({ width })), "px", 1, () => t.commit("Outline width")).el,
     el("h3", {}, "Shadow"),
     checkbox("Show shadow", () => styles().shadow.on, (on) => now(t, "Shadow", shadow({ on }))),
-    colorField("Color", () => styles().shadow.color, (color) => t.live(shadow({ color })), () => t.commit("Shadow color")),
+    colorField("Color", () => styles().shadow.color, (color) => t.live(shadow({ color })), () => t.commit("Shadow color"), () => t.cancel()),
     slider("Blur", 0, 100, () => styles().shadow.blur, (blur) => t.live(shadow({ blur })), "px", 1, () => t.commit("Shadow blur")).el,
     slider("Offset X", -100, 100, () => styles().shadow.dx, (dx) => t.live(shadow({ dx })), "px", 1, () => t.commit("Shadow offset")).el,
     slider("Offset Y", -100, 100, () => styles().shadow.dy, (dy) => t.live(shadow({ dy })), "px", 1, () => t.commit("Shadow offset")).el,
@@ -90,13 +111,13 @@ export function textControls(t: Target<TextVector>): HTMLElement[] {
     slider("Curve", -100, 100, () => v().curve, (curve) => t.live(set({ curve })), "", 1, () => t.commit("Curve text")).el,
     el("h3", {}, "Background"),
     checkbox("Show background", () => v().background.on, (on) => now(t, "Text background", set({ background: { ...v().background, on } }))),
-    colorField("Color", () => v().background.color, (color) => t.live(set({ background: { ...v().background, color } })), () => t.commit("Text background")),
+    colorField("Color", () => v().background.color, (color) => t.live(set({ background: { ...v().background, color } })), () => t.commit("Text background"), () => t.cancel()),
     slider("Padding", 0, 200, () => v().background.padding, (padding) => t.live(set({ background: { ...v().background, padding } })), "px", 1, () => t.commit("Text background")).el,
   ]);
   return [
     field("Font", select(FONTS.map((f) => [f, f] as [string, string]), () => v().font, (font) => now(t, "Font", set({ font })))),
-    slider("Size", 4, 600, () => Math.round(v().size), (size) => t.live(set({ size })), "px", 1, () => t.commit("Font size")).el,
-    colorField("Color", () => v().color, (color) => t.live(set({ color })), () => t.commit("Text color")),
+    slider("Size", 4, 1000, () => Math.round(v().size), (size) => t.live(set({ size })), "px", 1, () => t.commit("Font size")).el,
+    fillField("Fill", () => v().color, false, (color) => t.live(set({ color: color! })), () => t.commit("Text color"), () => t.cancel()),
     format,
     extras,
     styleControls(t),
@@ -109,8 +130,7 @@ export function shapeControls(t: Target<ShapeVector>): HTMLElement[] {
   const v = () => t.get();
   const set = (patch: Partial<ShapeContent>) => (x: ShapeVector) => ({ ...x, ...patch });
   const out: HTMLElement[] = [
-    checkbox("Fill", () => v().fill !== null, (on) => now(t, "Shape fill", set({ fill: on ? "#3b82c4" : null }))),
-    colorField("", () => v().fill ?? "#3b82c4", (fill) => t.live(set({ fill })), () => t.commit("Shape fill")),
+    fillField("Fill", () => v().fill, true, (fill) => t.live(set({ fill })), () => t.commit("Shape fill"), () => t.cancel()),
   ];
   if (v().type === "rounded") out.push(slider("Radius", 0, 500, () => v().radius, (radius) => t.live(set({ radius })), "px", 1, () => t.commit("Corner radius")).el);
   if (v().type === "star") {

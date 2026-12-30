@@ -17,6 +17,10 @@ export function icon(svgPaths: string) {
   return span;
 }
 
+function keepOffCanvas(e: PointerEvent) {
+  if ((e.target as Element).id === "viewport") e.stopPropagation();
+}
+
 export function slider(label: string, min: number, max: number, get: () => number, set: (v: number) => void, unit = "", step = 1, commit?: () => void) {
   const attrs = { min: String(min), max: String(max), step: String(step), value: String(get()) };
   const range = el("input", { type: "range", ...attrs });
@@ -52,7 +56,9 @@ export function slider(label: string, min: number, max: number, get: () => numbe
     pop,
   );
   const outside = (e: PointerEvent) => {
-    if (!wrap.contains(e.target as Node)) shut();
+    if (wrap.contains(e.target as Node)) return;
+    keepOffCanvas(e);
+    shut();
   };
   const shut = () => {
     range.blur();
@@ -96,8 +102,7 @@ export function checkbox(label: string, get: () => boolean, set: (v: boolean) =>
   return el("label", { class: "field" }, input, label);
 }
 
-export function popover(label: string, content: () => HTMLElement[]) {
-  const b = el("button", { type: "button", class: "popover-btn" }, label, " ▾");
+export function popup(opener: HTMLButtonElement, content: () => HTMLElement[], cls = "popover") {
   let panel: HTMLElement | null = null;
   const close = () => {
     panel?.remove();
@@ -105,17 +110,25 @@ export function popover(label: string, content: () => HTMLElement[]) {
     document.removeEventListener("pointerdown", outside, true);
   };
   const outside = (e: PointerEvent) => {
-    if (panel && !panel.contains(e.target as Node) && e.target !== b) close();
+    const at = e.target as Element;
+    if (opener.isConnected && (panel?.contains(at) || opener.contains(at) || at.closest("dialog"))) return;
+    keepOffCanvas(e);
+    close();
   };
-  b.addEventListener("click", () => {
+  opener.addEventListener("click", () => {
     if (panel) return close();
-    panel = el("div", { class: "popover" }, ...content());
-    const r = b.getBoundingClientRect();
-    panel.style.left = `${r.left}px`;
-    panel.style.top = `${r.bottom + 4}px`;
+    panel = el("div", { class: cls }, ...content());
     document.body.append(panel);
+    const r = opener.getBoundingClientRect();
+    panel.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - panel.offsetWidth - 4))}px`;
+    panel.style.top = `${r.bottom + 4}px`;
     document.addEventListener("pointerdown", outside, true);
   });
+}
+
+export function popover(label: string, content: () => HTMLElement[]) {
+  const b = el("button", { type: "button", class: "popover-btn" }, label, " ▾");
+  popup(b, content);
   return b;
 }
 
@@ -126,13 +139,6 @@ export function toggle(label: string, title: string, get: () => boolean, set: (v
     b.classList.toggle("active", get());
   });
   return b;
-}
-
-export function colorField(label: string, get: () => string, live: (v: string) => void, commit: () => void) {
-  const input = el("input", { type: "color", value: get() });
-  input.addEventListener("input", () => live(input.value));
-  input.addEventListener("change", commit);
-  return el("label", { class: "field" }, el("span", { class: "field-label" }, label), input);
 }
 
 export function twoTone(ctx: CanvasRenderingContext2D, stroke: () => void) {

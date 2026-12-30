@@ -9,8 +9,6 @@ export function falloff(d: number, r: number, hardness: number) {
   return (1 - u * u) * (1 - u * u);
 }
 
-export const SOLID_CORE = 0.5;
-
 function solveLaplace(channels: Float32Array[], unknown: Uint8Array, w: number, h: number, b: Rect) {
   const n = Math.max(b.w, b.h);
   const omega = 2 / (1 + Math.PI / Math.max(n, 2));

@@ -49,6 +49,7 @@ function setup(paint: (x: number, y: number) => number[]) {
     pixelLayer: () => layer,
     notify: () => {},
     requestRender: () => {},
+    changed: () => {},
     exec: (c: Command) => {
       c.redo();
       history.position++;
@@ -70,14 +71,14 @@ afterEach(() => {
 });
 
 describe("clone", () => {
-  it("copies solidly through the middle half of the brush and fades to nothing at its rim", () => {
+  it("copies almost solidly through the middle of the brush and fades to nothing at its rim", () => {
     const { editor, at: px } = setup((x) => (x < 60 ? [200, 200, 200] : [0, 0, 0]));
     const tool = cloneTool(editor);
     tool.down!(at(30, 60, true));
     tool.down!(at(90, 60));
     tool.up!(at(90, 60));
     expect(px(90, 60)[0]).toBe(200);
-    expect(px(98, 60)[0]).toBeGreaterThan(195);
+    expect(px(98, 60)[0]).toBeGreaterThan(185);
     expect(px(106, 60)[0]).toBeGreaterThan(20);
     expect(px(106, 60)[0]).toBeLessThan(140);
     expect(px(110, 60)[0]).toBe(0);

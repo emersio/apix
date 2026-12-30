@@ -1,3 +1,4 @@
+import { fillStyle, type Fill } from "./gradient";
 import type { Command } from "./history";
 import { context, createCanvas, type Layer } from "./doc";
 
@@ -11,7 +12,7 @@ export interface TextContent {
   text: string;
   font: string;
   size: number;
-  color: string;
+  color: Fill;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -28,7 +29,7 @@ export type ShapeType = "rect" | "rounded" | "ellipse" | "line" | "star";
 export interface ShapeContent {
   kind: "shape";
   type: ShapeType;
-  fill: string | null;
+  fill: Fill | null;
   radius: number;
   points: number;
   inner: number;
@@ -160,8 +161,34 @@ function applyShadow(ctx: CanvasRenderingContext2D, s: Styles) {
   ctx.shadowOffsetY = s.shadow.dy;
 }
 
+function gradientText(ctx: CanvasRenderingContext2D, t: TextContent & { w: number; styles: Styles }, height: number) {
+  const plain = defaultStyles();
+  const letters = createCanvas(ctx.canvas.width, ctx.canvas.height);
+  const lc = context(letters);
+  lc.setTransform(ctx.getTransform());
+  drawText(lc, { ...t, color: "#000000", background: { ...t.background, color: "transparent" }, styles: plain });
+  lc.globalCompositeOperation = "source-in";
+  lc.fillStyle = fillStyle(lc, t.color, t.w, height);
+  const at = lc.getTransform();
+  lc.fillRect(-at.e, -at.f, letters.width, letters.height);
+  const paste = (shadow: boolean) => {
+    ctx.save();
+    if (shadow) applyShadow(ctx, t.styles);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(letters, 0, 0);
+    ctx.restore();
+  };
+  if (t.styles.outline.on) drawText(ctx, { ...t, color: "transparent" });
+  else if (t.background.on) {
+    ctx.fillStyle = t.background.color;
+    ctx.fillRect(0, 0, t.w, height);
+  }
+  paste(!t.styles.outline.on);
+}
+
 function drawText(ctx: CanvasRenderingContext2D, t: TextContent & { w: number; styles: Styles }) {
   const m = textMetrics(t);
+  if (typeof t.color !== "string") return gradientText(ctx, t, m.height);
   if (t.background.on) {
     ctx.fillStyle = t.background.color;
     ctx.fillRect(0, 0, t.w, m.height);
@@ -226,7 +253,7 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeContent & { w: number;
   if (s.type === "line") {
     ctx.lineCap = "round";
     ctx.lineWidth = s.h;
-    ctx.strokeStyle = s.fill ?? s.styles.outline.color;
+    ctx.strokeStyle = s.fill ? fillStyle(ctx, s.fill, s.w, s.h) : s.styles.outline.color;
     ctx.beginPath();
     ctx.moveTo(s.h / 2, s.h / 2);
     ctx.lineTo(s.w - s.h / 2, s.h / 2);
@@ -235,7 +262,7 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeContent & { w: number;
   }
   pathFor(ctx, s.type, s.w, s.h, s);
   if (s.fill) {
-    ctx.fillStyle = s.fill;
+    ctx.fillStyle = fillStyle(ctx, s.fill, s.w, s.h);
     ctx.fill();
   }
   if (s.styles.outline.on) {

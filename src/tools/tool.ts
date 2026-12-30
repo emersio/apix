@@ -6,6 +6,7 @@ export interface ToolEvent {
   alt: boolean;
   shift: boolean;
   ctrl?: boolean;
+  pressure?: number;
 }
 
 export interface Tool {

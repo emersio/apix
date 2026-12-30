@@ -1,5 +1,6 @@
 import type { Editor } from "../editor";
 import type { Tool } from "../tools/tool";
+import { openColor } from "./colorPicker";
 import { el, icon } from "./controls";
 import { icons } from "./icons";
 
@@ -73,12 +74,15 @@ export function mountToolbar(root: HTMLElement, editor: Editor) {
   });
 
   const swatch = (which: "primary" | "secondary") => {
-    const input = el("input", { type: "color", class: `swatch ${which}`, title: which === "primary" ? "Main color" : "Alternate color" });
-    input.addEventListener("input", () => {
-      editor[which] = input.value;
+    const label = which === "primary" ? "Main color" : "Alternate color";
+    const b = el("button", { type: "button", class: `swatch ${which}`, title: label, ariaLabel: label });
+    b.addEventListener("click", async () => {
+      const picked = await openColor(editor[which]);
+      if (!picked) return;
+      editor[which] = picked;
       editor.changed();
     });
-    return input;
+    return b;
   };
   const primary = swatch("primary");
   const secondary = swatch("secondary");
@@ -89,8 +93,8 @@ export function mountToolbar(root: HTMLElement, editor: Editor) {
 
   editor.onChange(() => {
     buttons.forEach((b, i) => b.classList.toggle("active", editor.tools[i] === editor.tool));
-    primary.value = editor.primary;
-    secondary.value = editor.secondary;
+    primary.style.background = editor.primary;
+    secondary.style.background = editor.secondary;
   });
 }
 

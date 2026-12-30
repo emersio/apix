@@ -1,14 +1,16 @@
 import { maskOf, pixelEdit, pixelsOf } from "../commands";
+import { analogous, complement, shades, tetradic, triadic } from "../color";
 import { flatten } from "../compose";
 import { BLEND_MODES, context, createCanvas, type Blend, type Layer } from "../doc";
 import { paintStep, tinted } from "../edit";
 import type { Editor } from "../editor";
-import { altKey } from "../keys";
+import { cssGradient, PRESETS, rgbaOf, type GradientStop } from "../gradient";
 import { maskValue, paintMask } from "../masks";
-import { gaussPlane, hexToRgb } from "../ops/img";
+import { gaussPlane } from "../ops/img";
 import { cropMask, floodSelect, maskCanvas } from "../selection";
 import { maskBounds } from "../transform";
-import { checkbox, el, segmented, slider } from "../ui/controls";
+import { checkbox, el, popup, segmented, slider } from "../ui/controls";
+import { gradientEditor } from "../ui/gradientEditor";
 import { icons } from "../ui/icons";
 import { toScreen } from "../view";
 import { choice } from "./select";
@@ -69,14 +71,43 @@ export function bucketTool(editor: Editor): Tool {
 }
 
 export function gradientTool(editor: Editor): Tool {
-  const o = { type: "linear" as "linear" | "radial", colors: "fg-bg" as "fg-bg" | "fg-clear", opacity: 100, blend: "source-over" as Blend };
+  const o = { type: "linear" as "linear" | "radial", source: "both" as "both" | "main" | "own", own: PRESETS[0], opacity: 100, blend: "source-over" as Blend };
   let drag: { layer: Layer; x0: number; y0: number; x1: number; y1: number; onMask: boolean; preview: HTMLCanvasElement } | null = null;
 
-  function paint(w: number, h: number, x0: number, y0: number, x1: number, y1: number, stops: [number, number, number, number][]) {
+  const both = (): GradientStop[] => [{ at: 0, color: editor.primary, opacity: 1 }, { at: 1, color: editor.secondary, opacity: 1 }];
+  const main = (): GradientStop[] => [{ at: 0, color: editor.primary, opacity: 1 }, { at: 1, color: editor.primary, opacity: 0 }];
+  const current = () => (o.source === "both" ? both() : o.source === "main" ? main() : o.own);
+
+  function picker() {
+    const b = el("button", { type: "button", class: "gradient-open", title: "Edit the gradient" });
+    const sync = () => b.style.setProperty("--ramp", cssGradient(current()));
+    const follow = (source: "both" | "main") => () => {
+      o.source = source;
+      sync();
+    };
+    popup(b, () => [
+      gradientEditor(
+        current(),
+        (stops) => {
+          o.source = "own";
+          o.own = stops;
+          sync();
+        },
+        [
+          { title: "Main to alternate color", stops: both, pick: follow("both") },
+          { title: "Main color to transparent", stops: main, pick: follow("main") },
+        ],
+      ),
+    ], "popover gradient-panel");
+    sync();
+    return el("span", { class: "field" }, el("span", { class: "field-label" }, "Gradient"), b);
+  }
+
+  function paint(w: number, h: number, x0: number, y0: number, x1: number, y1: number, stops: GradientStop[]) {
     const c = createCanvas(w, h);
     const ctx = context(c);
     const g = o.type === "linear" ? ctx.createLinearGradient(x0, y0, x1, y1) : ctx.createRadialGradient(x0, y0, 0, x0, y0, Math.max(1, Math.hypot(x1 - x0, y1 - y0)));
-    stops.forEach(([r, gr, b, a], i) => g.addColorStop(i, `rgba(${r},${gr},${b},${a})`));
+    for (const s of stops) g.addColorStop(s.at, rgbaOf(s));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
     return c;
@@ -97,14 +128,11 @@ export function gradientTool(editor: Editor): Tool {
     };
     const out = context(d.preview);
     out.clearRect(0, 0, w, h);
-    const a = hexToRgb(editor.primary);
-    const b = hexToRgb(editor.secondary);
+    const stops = current();
     if (d.onMask) {
-      const va = maskValue(editor.primary);
-      const vb = o.colors === "fg-bg" ? maskValue(editor.secondary) : va;
-      const ab = o.colors === "fg-bg" ? 1 : 0;
-      const coverage = clip(paint(w, h, lx0, ly0, lx1, ly1, [[0, 0, 0, 1], [0, 0, 0, ab]]));
-      const values = clip(paint(w, h, lx0, ly0, lx1, ly1, [[0, 0, 0, va], [0, 0, 0, vb * ab]]));
+      const black = (opacity: (s: GradientStop) => number) => stops.map((s) => ({ at: s.at, color: "#000000", opacity: opacity(s) }));
+      const coverage = clip(paint(w, h, lx0, ly0, lx1, ly1, black((s) => s.opacity)));
+      const values = clip(paint(w, h, lx0, ly0, lx1, ly1, black((s) => s.opacity * maskValue(s.color))));
       out.drawImage(layer.mask!, 0, 0);
       out.save();
       out.globalAlpha = o.opacity / 100;
@@ -115,7 +143,7 @@ export function gradientTool(editor: Editor): Tool {
       out.restore();
       return;
     }
-    const g = clip(paint(w, h, lx0, ly0, lx1, ly1, [[...a, 1], o.colors === "fg-bg" ? [...b, 1] : [...a, 0]]));
+    const g = clip(paint(w, h, lx0, ly0, lx1, ly1, stops));
     out.drawImage(layer.canvas, 0, 0);
     out.save();
     out.globalAlpha = o.opacity / 100;
@@ -130,6 +158,7 @@ export function gradientTool(editor: Editor): Tool {
     key: "g",
     icon: icons.gradient,
     cursor: "crosshair",
+    optionsKey: () => `${editor.primary}${editor.secondary}`,
     down(e) {
       const layer = editor.pixelLayer("Gradient");
       if (!layer) return;
@@ -182,7 +211,7 @@ export function gradientTool(editor: Editor): Tool {
         "div",
         { class: "options" },
         el("span", { class: "field" }, el("span", { class: "field-label" }, "Type"), segmented([["linear", "Linear"], ["radial", "Radial"]], () => o.type, (v) => (o.type = v))),
-        choice("Colors", [["fg-bg", "Primary → secondary"], ["fg-clear", "Primary → transparent"]], () => o.colors, (v) => (o.colors = v)),
+        picker(),
         slider("Opacity", 1, 100, () => o.opacity, (v) => (o.opacity = v), "%").el,
         choice("Blend", BLEND_MODES, () => o.blend, (v) => (o.blend = v)),
       );
@@ -190,10 +219,25 @@ export function gradientTool(editor: Editor): Tool {
   };
 }
 
+const HARMONIES: [string, (hex: string) => string[]][] = [["Shades", shades], ["Triadic", triadic], ["Tetradic", tetradic], ["Analogous", analogous], ["Complement", complement]];
+
 export function pickerTool(editor: Editor): Tool {
-  const o = { sample: "image" as "image" | "layer", size: "1" as "1" | "3" | "5" };
+  const o = { sample: "image" as "image" | "layer", size: "1" as "1" | "3" | "5", target: "main" as "main" | "alternate" };
   let source: { data: Uint8ClampedArray; w: number; h: number; ox: number; oy: number } | null = null;
   let toSecondary = false;
+
+  const target = () => (o.target === "main" ? editor.primary : editor.secondary);
+
+  function chip(hex: string) {
+    const b = el("button", { type: "button", class: "harmony-chip", title: hex.toUpperCase(), ariaLabel: hex });
+    b.style.background = hex;
+    b.addEventListener("click", () => {
+      if (o.target === "main") editor.primary = hex;
+      else editor.secondary = hex;
+      editor.changed();
+    });
+    return b;
+  }
 
   function pick(x: number, y: number) {
     if (!source) return;
@@ -224,11 +268,12 @@ export function pickerTool(editor: Editor): Tool {
     key: "i",
     icon: icons.picker,
     cursor: "crosshair",
+    optionsKey: () => `${o.target}${target()}`,
     down(e) {
       const doc = editor.doc;
       const layer = editor.layer;
       if (!doc) return;
-      toSecondary = e.alt;
+      toSecondary = e.alt !== (o.target === "alternate");
       if (o.sample === "image" || !layer) {
         source = { data: context(flatten(doc, null)).getImageData(0, 0, doc.width, doc.height).data, w: doc.width, h: doc.height, ox: 0, oy: 0 };
       } else {
@@ -247,7 +292,11 @@ export function pickerTool(editor: Editor): Tool {
         { class: "options" },
         choice("Sample", [["image", "Whole image"], ["layer", "Active layer"]], () => o.sample, (v) => (o.sample = v)),
         choice("Size", [["1", "1 px"], ["3", "3 × 3 average"], ["5", "5 × 5 average"]], () => o.size, (v) => (o.size = v)),
-        el("span", { class: "hint" }, `${altKey}-click sets the secondary color.`),
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Target"), segmented([["main", "Main"], ["alternate", "Alternate"]], () => o.target, (v) => {
+          o.target = v;
+          editor.changed();
+        })),
+        ...HARMONIES.map(([label, of]) => el("span", { class: "field" }, el("span", { class: "field-label" }, label), el("span", { class: "harmony" }, ...of(target()).map(chip)))),
       );
     },
   };

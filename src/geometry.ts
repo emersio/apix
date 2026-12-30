@@ -33,6 +33,13 @@ export function intersect(a: Rect, b: Rect): Rect | null {
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
+export function union(a: Rect | null, b: Rect): Rect {
+  if (!a) return b;
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
 export function unionPoint(r: Rect | null, px: number, py: number, radius: number): Rect {
   const x0 = Math.floor(px - radius);
   const y0 = Math.floor(py - radius);

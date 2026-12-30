@@ -4,7 +4,7 @@ import type { Editor } from "../editor";
 import type { Rect } from "../geometry";
 import { altKey } from "../keys";
 import { hexToRgb, hslToRgb, luma, rgbToHsl, type Img } from "../ops/img";
-import { bestHealOffset, healPoisson, healSoft, liquifyDab, newField, SOLID_CORE, warpRegion, type Field, type LiquifyMethod } from "../retouch";
+import { bestHealOffset, healPoisson, healSoft, liquifyDab, newField, warpRegion, type Field, type LiquifyMethod } from "../retouch";
 import { maskBounds } from "../transform";
 import { withProgress } from "../ai";
 import { pixelEdit, pixelsOf } from "../commands";
@@ -13,7 +13,7 @@ import { checkbox, el, segmented, slider } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { toScreen } from "../view";
 import { choice } from "./select";
-import { dabTool, eachInDab, regionCopy, sliceRect, type DabStroke } from "./dab";
+import { cover, dabTool, eachInDab, regionCopy, sliceRect, type DabStroke } from "./dab";
 import type { Tool } from "./tool";
 
 const label = (text: string, control: HTMLElement) => el("span", { class: "field" }, el("span", { class: "field-label" }, text), control);
@@ -27,6 +27,8 @@ export function dodgeBurnTool(editor: Editor): Tool {
     icon: icons.toning,
     size: 40,
     strength: 30,
+    softness: 35,
+    step: 25,
     options: () => [
       label("Mode", segmented([["lighten", "Lighten"], ["darken", "Darken"]], () => o.mode, (v) => (o.mode = v))),
       label("Range", segmented([["shadows", "Shadows"], ["midtones", "Midtones"], ["highlights", "Highlights"]], () => o.range, (v) => (o.range = v))),
@@ -52,6 +54,8 @@ export function spongeTool(editor: Editor): Tool {
     icon: icons.sponge,
     size: 40,
     strength: 30,
+    softness: 35,
+    step: 25,
     options: () => [
       label("Mode", segmented([["increase", "Increase"], ["decrease", "Decrease"]], () => o.mode, (v) => (o.mode = v))),
       label("Method", segmented([["vibrance", "Vibrance"], ["saturation", "Saturation"], ["temperature", "Temperature"]], () => o.method, (v) => (o.method = v))),
@@ -86,8 +90,9 @@ export function detailTool(editor: Editor): Tool {
     key: "d",
     icon: icons.detail,
     size: 50,
-    strength: 50,
-    spacing: 0.15,
+    strength: 40,
+    softness: 35,
+    step: 15,
     options: () => [label("Mode", segmented([["blur", "Blur"], ["sharpen", "Sharpen"], ["smudge", "Smudge"]], () => o.mode, (v) => (o.mode = v)))],
     dab(s, x, y) {
       const d = s.work;
@@ -118,21 +123,23 @@ export function detailTool(editor: Editor): Tool {
 }
 
 export function colorReplaceTool(editor: Editor): Tool {
-  const o = { mode: "auto" as "auto" | "hue" | "saturation" | "brightness" | "fill", tolerance: 32, hard: false };
+  const o = { mode: "auto" as "auto" | "hue" | "saturation" | "brightness" | "fill", tolerance: 32 };
   let target: [number, number, number] = [0, 0, 0];
-  return dabTool(editor, {
+  const tool = dabTool(editor, {
     id: "replace",
     label: "Color replace",
     key: "a",
     icon: icons.replace,
     size: 40,
     strength: 100,
-    hardness: () => (o.hard ? 0.95 : 0.3),
+    softness: 25,
+    step: 25,
+    opacity: true,
     options: () => [
       label("Mode", segmented([["auto", "Auto"], ["hue", "Hue"], ["saturation", "Saturation"], ["brightness", "Brightness"], ["fill", "Fill"]], () => o.mode, (v) => (o.mode = v))),
       slider("Tolerance", 0, 255, () => o.tolerance, (v) => (o.tolerance = v)).el,
-      checkbox("Hard tip", () => o.hard, (v) => (o.hard = v)),
     ],
+    extra: () => [checkbox("Hard tip", () => tool.brush.hardTip, (v) => (tool.brush.hardTip = v))],
     start(s, e) {
       const x = Math.floor(e.x - s.layer.x), y = Math.floor(e.y - s.layer.y);
       if (x < 0 || y < 0 || x >= s.w || y >= s.h) return false;
@@ -155,14 +162,16 @@ export function colorReplaceTool(editor: Editor): Tool {
           : o.mode === "saturation" ? hslToRgb(h, ps, l)
           : o.mode === "brightness" ? hslToRgb(h, sat, pl)
           : hslToRgb(ph, ps, l);
-        for (let c = 0; c < 3; c++) d[o4 + c] = src[c] + (out[c] - src[c]) * wgt;
+        const k = cover(s, i, wgt);
+        for (let c = 0; c < 3; c++) d[o4 + c] = src[c] + (out[c] - src[c]) * k;
       });
     },
   });
+  return tool;
 }
 
 export function cloneTool(editor: Editor): Tool {
-  const o = { mode: "paint" as "paint" | "source", aligned: true, allLayers: false };
+  const o = { mode: "source" as "paint" | "source", aligned: false, allLayers: false };
   let source: { x: number; y: number } | null = null;
   let offset: { x: number; y: number } | null = null;
   let sampled: Uint8ClampedArray | null = null;
@@ -174,10 +183,11 @@ export function cloneTool(editor: Editor): Tool {
     icon: icons.clone,
     size: 40,
     strength: 100,
-    hardness: () => SOLID_CORE,
+    softness: 20,
+    opacity: true,
     history: "Clone",
     options: () => [
-      label("Mode", segmented([["paint", "Paint"], ["source", "Source"]], () => o.mode, (v) => (o.mode = v))),
+      label("Mode", segmented([["source", "Source"], ["paint", "Paint"]], () => o.mode, (v) => (o.mode = v))),
       checkbox("Aligned", () => o.aligned, (v) => (o.aligned = v)),
       checkbox("Sample all layers", () => o.allLayers, (v) => (o.allLayers = v)),
     ],
@@ -185,8 +195,9 @@ export function cloneTool(editor: Editor): Tool {
       if (o.mode !== "source" && !e.alt) return false;
       source = { x: e.x, y: e.y };
       offset = null;
+      o.mode = "paint";
       editor.notify("Clone source set.");
-      editor.requestRender();
+      editor.changed();
       return true;
     },
     start(s, e) {
@@ -217,7 +228,8 @@ export function cloneTool(editor: Editor): Tool {
         const sx = px + offset!.x, sy = py + offset!.y;
         if (sx < 0 || sy < 0 || sx >= s.w || sy >= s.h) return;
         const j = (sy * s.w + sx) * 4;
-        for (let c = 0; c < 4; c++) d[i * 4 + c] += (src[j + c] - d[i * 4 + c]) * wgt;
+        const k = cover(s, i, wgt);
+        for (let c = 0; c < 4; c++) d[i * 4 + c] = s.orig[i * 4 + c] + (src[j + c] - s.orig[i * 4 + c]) * k;
       });
     },
     overlay(ctx) {
@@ -238,9 +250,11 @@ export function cloneTool(editor: Editor): Tool {
       }
     },
   });
+  tool.optionsKey = () => o.mode;
   tool.reset = () => {
     source = null;
     offset = null;
+    o.mode = "source";
     sampled = null;
   };
   return tool;
@@ -271,8 +285,9 @@ export function healTool(editor: Editor): Tool {
     icon: icons.heal,
     size: 30,
     strength: 100,
-    hardness: () => SOLID_CORE,
-    spacing: 0.15,
+    softness: 20,
+    step: 15,
+    picker: false,
     options: () => {
       const resolve = label("Resolve", segmented([["speed", "Speed"], ["balanced", "Balanced"], ["high", "High"], ["ultra", "Ultra"]], () => o.resolve, (v) => (o.resolve = v)));
       resolve.hidden = o.method !== "object";
@@ -335,7 +350,9 @@ export function liquifyTool(editor: Editor): Tool {
     icon: icons.liquify,
     size: 80,
     strength: 50,
-    spacing: 0.1,
+    softness: 35,
+    step: 10,
+    picker: false,
     continuous: () => o.method !== "push" && o.method !== "restore",
     options: () => [
       choice(
