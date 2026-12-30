@@ -14,7 +14,7 @@ describe("display scale", () => {
     const seen: number[] = [];
     onScaleChange(() => seen.push(win.devicePixelRatio));
     for (const scale of [1.5, 1]) {
-      const query = queries.at(-1)!;
+      const query = queries[queries.length - 1];
       expect(query.media).toBe(`(resolution: ${win.devicePixelRatio}dppx)`);
       win.devicePixelRatio = scale;
       query.fire();
