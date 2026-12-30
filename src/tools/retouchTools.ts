@@ -4,7 +4,7 @@ import type { Editor } from "../editor";
 import type { Rect } from "../geometry";
 import { altKey } from "../keys";
 import { hexToRgb, hslToRgb, luma, rgbToHsl, type Img } from "../ops/img";
-import { bestHealOffset, healPoisson, healSoft, liquifyDab, newField, warpRegion, type Field, type LiquifyMethod } from "../retouch";
+import { bestHealOffset, healPoisson, healSoft, liquifyDab, newField, SOLID_CORE, warpRegion, type Field, type LiquifyMethod } from "../retouch";
 import { maskBounds } from "../transform";
 import { withProgress } from "../ai";
 import { pixelEdit, pixelsOf } from "../commands";
@@ -174,6 +174,7 @@ export function cloneTool(editor: Editor): Tool {
     icon: icons.clone,
     size: 40,
     strength: 100,
+    hardness: () => SOLID_CORE,
     history: "Clone",
     options: () => [
       label("Mode", segmented([["paint", "Paint"], ["source", "Source"]], () => o.mode, (v) => (o.mode = v))),
@@ -270,6 +271,7 @@ export function healTool(editor: Editor): Tool {
     icon: icons.heal,
     size: 30,
     strength: 100,
+    hardness: () => SOLID_CORE,
     spacing: 0.15,
     options: () => {
       const resolve = label("Resolve", segmented([["speed", "Speed"], ["balanced", "Balanced"], ["high", "High"], ["ultra", "Ultra"]], () => o.resolve, (v) => (o.resolve = v)));
@@ -334,6 +336,7 @@ export function liquifyTool(editor: Editor): Tool {
     size: 80,
     strength: 50,
     spacing: 0.1,
+    continuous: () => o.method !== "push" && o.method !== "restore",
     options: () => [
       choice(
         "Method",

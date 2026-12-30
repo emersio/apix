@@ -8,6 +8,8 @@ const srgbToLinear = (v: number) => {
 };
 const linearToSrgb = (c: number) => 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 
+const MAX_BLACK_POINT = 102;
+
 function percentile(hist: Uint32Array, total: number, p: number) {
   let acc = 0;
   for (let v = 0; v < 256; v++) {
@@ -59,22 +61,20 @@ export const adjustments: Op[] = [
     params: [],
     run(img) {
       const d = img.data;
-      const hists = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+      const hist = new Uint32Array(256);
       let total = 0;
       for (let i = 0; i < d.length; i += 4) {
         if (d[i + 3] === 0) continue;
-        total++;
-        hists[0][d[i]]++;
-        hists[1][d[i + 1]]++;
-        hists[2][d[i + 2]]++;
+        total += 3;
+        hist[d[i]]++;
+        hist[d[i + 1]]++;
+        hist[d[i + 2]]++;
       }
       if (!total) return img;
-      const luts = hists.map((h) => {
-        const lo = percentile(h, total, 0.005);
-        const hi = Math.max(lo + 1, percentile(h, total, 0.995));
-        return levelsLut(lo, 1, hi, 0, 255);
-      });
-      return applyLuts(img, luts[0], luts[1], luts[2]);
+      const lo = Math.min(MAX_BLACK_POINT, percentile(hist, total, 0.0005));
+      const hi = Math.max(lo + 1, percentile(hist, total, 0.9995));
+      const lut = levelsLut(lo, 1, hi, 0, 255);
+      return applyLuts(img, lut, lut, lut);
     },
   },
   {

@@ -3,11 +3,11 @@ import type { Img } from "./ops/img";
 
 export type Resolve = "speed" | "balanced" | "high" | "ultra";
 
-const SETTINGS: Record<Resolve, { radius: number; iterations: number }> = {
-  speed: { radius: 2, iterations: 2 },
-  balanced: { radius: 3, iterations: 4 },
-  high: { radius: 3, iterations: 7 },
-  ultra: { radius: 4, iterations: 10 },
+const SETTINGS: Record<Resolve, { radius: number; iterations: number; attempts: number }> = {
+  speed: { radius: 2, iterations: 2, attempts: 1 },
+  balanced: { radius: 3, iterations: 4, attempts: 1 },
+  high: { radius: 3, iterations: 7, attempts: 1 },
+  ultra: { radius: 3, iterations: 7, attempts: 6 },
 };
 
 interface Level {
@@ -230,39 +230,8 @@ function randomValid(list: number[], rand: () => number) {
   return list[Math.floor(rand() * list.length)];
 }
 
-export function inpaint(img: Img, mask: Uint8Array, bounds: Rect, resolve: Resolve = "balanced", seed = 1) {
-  const { radius: r, iterations } = SETTINGS[resolve];
-  const x0 = Math.max(0, bounds.x);
-  const y0 = Math.max(0, bounds.y);
-  const x1 = Math.min(img.width, bounds.x + bounds.w);
-  const y1 = Math.min(img.height, bounds.y + bounds.h);
-  const w = x1 - x0;
-  const h = y1 - y0;
-  if (w <= 0 || h <= 0) return;
-  const base: Level = { w, h, px: new Float32Array(w * h * 4), hole: new Uint8Array(w * h) };
-  let holeCount = 0;
-  let hx0 = w, hy0 = h, hx1 = 0, hy1 = 0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const s = (y + y0) * img.width + x + x0;
-      const i = y * w + x;
-      for (let c = 0; c < 4; c++) base.px[i * 4 + c] = img.data[s * 4 + c];
-      if (mask[s]) {
-        base.hole[i] = 1;
-        holeCount++;
-        hx0 = Math.min(hx0, x); hy0 = Math.min(hy0, y); hx1 = Math.max(hx1, x); hy1 = Math.max(hy1, y);
-      }
-    }
-  }
-  if (!holeCount) return;
-  const levels = [base];
-  const holeSize = Math.max(hx1 - hx0 + 1, hy1 - hy0 + 1);
-  for (let s = holeSize; s > r * 4; s >>= 1) {
-    const last = levels[levels.length - 1];
-    if (Math.min(last.w, last.h) >> 1 < r * 6) break;
-    levels.push(downsample(last));
-  }
-  const rand = rng(seed);
+function fillHole(levels: Level[], r: number, iterations: number, rand: () => number) {
+  let mismatch = Number.MAX_VALUE;
   let prev: { nnf: Int32Array; w: number; h: number } | null = null;
   for (let li = levels.length - 1; li >= 0; li--) {
     const l = levels[li];
@@ -300,16 +269,58 @@ export function inpaint(img: Img, mask: Uint8Array, bounds: Rect, resolve: Resol
       patchMatch(l, r, targets, valid, nnf, cost, 2, rand);
       vote(l, r, targets, nnf, cost);
     }
+    mismatch = 0;
+    for (let p = 0; p < l.w * l.h; p++) if (targets[p]) mismatch += distance(l, p, nnf[p], r, Infinity);
     const kept = new Int32Array(l.w * l.h).fill(-1);
     for (let p = 0; p < l.w * l.h; p++) if (targets[p]) kept[p] = nnf[p];
     prev = { nnf: kept, w: l.w, h: l.h };
+  }
+  return { px: levels[0].px, mismatch };
+}
+
+export function inpaint(img: Img, mask: Uint8Array, bounds: Rect, resolve: Resolve = "balanced", seed = 1) {
+  const { radius: r, iterations, attempts } = SETTINGS[resolve];
+  const x0 = Math.max(0, bounds.x);
+  const y0 = Math.max(0, bounds.y);
+  const x1 = Math.min(img.width, bounds.x + bounds.w);
+  const y1 = Math.min(img.height, bounds.y + bounds.h);
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (w <= 0 || h <= 0) return;
+  const base: Level = { w, h, px: new Float32Array(w * h * 4), hole: new Uint8Array(w * h) };
+  let holeCount = 0;
+  let hx0 = w, hy0 = h, hx1 = 0, hy1 = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const s = (y + y0) * img.width + x + x0;
+      const i = y * w + x;
+      for (let c = 0; c < 4; c++) base.px[i * 4 + c] = img.data[s * 4 + c];
+      if (mask[s]) {
+        base.hole[i] = 1;
+        holeCount++;
+        hx0 = Math.min(hx0, x); hy0 = Math.min(hy0, y); hx1 = Math.max(hx1, x); hy1 = Math.max(hy1, y);
+      }
+    }
+  }
+  if (!holeCount) return;
+  const levels = [base];
+  const holeSize = Math.max(hx1 - hx0 + 1, hy1 - hy0 + 1);
+  for (let s = holeSize; s > r * 4; s >>= 1) {
+    const last = levels[levels.length - 1];
+    if (Math.min(last.w, last.h) >> 1 < r * 6) break;
+    levels.push(downsample(last));
+  }
+  let best = { px: base.px, mismatch: Infinity };
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const result = fillHole(levels.map((l) => ({ ...l, px: l.px.slice() })), r, iterations, rng(seed + attempt));
+    if (result.mismatch < best.mismatch) best = result;
   }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       if (!base.hole[i]) continue;
       const s = (y + y0) * img.width + x + x0;
-      for (let c = 0; c < 4; c++) img.data[s * 4 + c] = base.px[i * 4 + c];
+      for (let c = 0; c < 4; c++) img.data[s * 4 + c] = best.px[i * 4 + c];
     }
   }
 }

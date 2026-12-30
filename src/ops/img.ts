@@ -169,14 +169,6 @@ function boxRadii(sigma: number) {
   return [0, 1, 2].map((i) => ((i < m ? wl : wl + 2) - 1) / 2);
 }
 
-export function boxBlurPlane(src: Float32Array, w: number, h: number, r: number) {
-  const tmp = new Float32Array(src.length);
-  const out = new Float32Array(src.length);
-  boxH(src, tmp, w, h, r);
-  boxV(tmp, out, w, h, r);
-  return out;
-}
-
 export function gaussPlane(src: Float32Array, w: number, h: number, sigma: number) {
   if (sigma < 0.3) return new Float32Array(src);
   let a = new Float32Array(src);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adjustments } from "../../src/ops/adjustments";
 import { curveLut, lookup3d, parseCube } from "../../src/ops/curves";
-import { filters, lensBlur } from "../../src/ops/filters";
+import { filters, lensBlur, median3 } from "../../src/ops/filters";
 import { blendThroughMask, blurImg, createImg, hslToRgb, rgbToHsl, type Img } from "../../src/ops/img";
 import { defaults, type Op } from "../../src/ops/types";
 
@@ -71,6 +71,26 @@ describe("adjustments", () => {
     const img = createImg(2, 1);
     img.data.set([60, 60, 60, 255, 180, 180, 180, 255]);
     expect(Array.from(op("auto").run(img, {}).data)).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
+  });
+});
+
+describe("auto adjust", () => {
+  const stretch = (...rgba: number[]) => {
+    const img = createImg(rgba.length / 4, 1);
+    img.data.set(rgba);
+    return Array.from(op("auto").run(img, {}).data);
+  };
+
+  it("maps equal values equally in every channel so hues hold", () => {
+    expect(stretch(60, 90, 120, 255, 180, 150, 120, 255)).toEqual([0, 64, 128, 255, 255, 191, 128, 255]);
+  });
+
+  it("keeps the darkest tones of a pale image gray instead of forcing them to black", () => {
+    expect(stretch(150, 150, 150, 255, 240, 240, 240, 255)).toEqual([89, 89, 89, 255, 255, 255, 255, 255]);
+  });
+
+  it("ignores transparent pixels", () => {
+    expect(stretch(0, 0, 0, 0, 60, 60, 60, 255, 180, 180, 180, 255).slice(4)).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
   });
 });
 
@@ -147,7 +167,7 @@ describe("filters", () => {
     expect(Math.abs(out.data[i] - src.data[i])).toBeLessThanOrEqual(2);
   });
 
-  it("takes the true 3×3 median when removing noise", () => {
+  it("takes the true 3×3 median", () => {
     let seed = 3;
     const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 255;
     for (let trial = 0; trial < 50; trial++) {
@@ -158,9 +178,75 @@ describe("filters", () => {
         reds.push(v);
         img.data.set([v, 0, 0, 255], i * 4);
       }
-      const out = op("remove-noise").run(img, { strength: 1 });
+      const out = median3(img);
       expect(out.data[4 * 4]).toBe([...reds].sort((a, b) => a - b)[4]);
     }
+  });
+
+  const speckled = (left: number[], right: number[], spread: number[]) => {
+    let seed = 5;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 - 0.5;
+    const img = createImg(48, 48);
+    for (let i = 0; i < 48 * 48; i++) {
+      const c = i % 48 < 24 ? left : right;
+      img.data.set([c[0] + rnd() * spread[0], c[1] + rnd() * spread[1], c[2] + rnd() * spread[2], 255], i * 4);
+    }
+    return img;
+  };
+
+  const meanError = (img: Img, x0: number, x1: number, want: number[]) => {
+    let e = 0;
+    for (let y = 0; y < 48; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 3; c++) e += Math.abs(img.data[(y * 48 + x) * 4 + c] - want[c]);
+    return e / (48 * (x1 - x0) * 3);
+  };
+
+  const GRAY = [120, 120, 120];
+  const RED = [190, 80, 60];
+  const BLUE = [90, 140, 200];
+
+  it("clears color noise from a flat area", () => {
+    const noisyGray = () => speckled(GRAY, GRAY, [60, 0, 60]);
+    const tint = (img: Img) => img.data.reduce((sum, v, i, d) => (i % 4 === 0 ? sum + Math.abs(v - d[i + 1]) + Math.abs(d[i + 2] - d[i + 1]) : sum), 0);
+    expect(tint(op("denoise").run(noisyGray(), { amount: 4 }))).toBeLessThan(tint(noisyGray()) / 4);
+  });
+
+  it("keeps colors on their own side of an edge when clearing color noise", () => {
+    const out = op("denoise").run(speckled(RED, BLUE, [0, 0, 0]), { amount: 8 });
+    expect(meanError(out, 22, 24, RED)).toBeLessThan(2);
+    expect(meanError(out, 24, 26, BLUE)).toBeLessThan(2);
+  });
+
+  it("removes specks and color noise without softening an edge", () => {
+    const spread = [40, 40, 40];
+    expect(meanError(speckled(RED, BLUE, spread), 2, 22, RED)).toBeGreaterThan(8);
+    const out = op("remove-noise").run(speckled(RED, BLUE, spread), { strength: 1 });
+    expect(meanError(out, 2, 22, RED)).toBeLessThan(2.5);
+    expect(meanError(out, 26, 46, BLUE)).toBeLessThan(2.5);
+    expect(meanError(op("remove-noise").run(speckled(RED, BLUE, [0, 0, 0]), { strength: 1 }), 23, 24, RED)).toBeLessThan(1);
+  });
+
+  it("smooths noise that is not an edge and keeps one that is", () => {
+    const noise = meanError(speckled(GRAY, GRAY, [50, 50, 50]), 0, 48, GRAY);
+    expect(meanError(op("smooth").run(speckled(GRAY, GRAY, [50, 50, 50]), { radius: 4, threshold: 25 }), 0, 48, GRAY)).toBeLessThan(noise / 3);
+    const edge = op("smooth").run(speckled(RED, BLUE, [0, 0, 0]), { radius: 4, threshold: 25 });
+    expect(meanError(edge, 23, 24, RED)).toBeLessThan(2);
+  });
+
+  it("does not pull color out of transparent pixels when smoothing", () => {
+    const img = createImg(20, 1);
+    for (let x = 0; x < 10; x++) img.data.set([30, 20, 10, 255], x * 4);
+    const out = op("smooth").run(img, { radius: 4, threshold: 100 });
+    expect(px(out, 9)).toEqual([30, 20, 10, 255]);
+    expect(px(out, 10)[3]).toBe(0);
+  });
+
+  it("blurs in a smooth falloff, not a flat square", () => {
+    const img = solid(41, 41, [0, 0, 0, 255]);
+    for (let y = 18; y <= 22; y++) for (let x = 18; x <= 22; x++) img.data.set([255, 255, 255, 255], (y * 41 + x) * 4);
+    const out = op("blur").run(img, { radius: 6 });
+    const at = (x: number) => out.data[(20 * 41 + x) * 4];
+    expect(at(20)).toBeGreaterThan(at(23));
+    expect(at(23)).toBeGreaterThan(at(26));
   });
 
   it("is deterministic for randomized filters", () => {

@@ -2,7 +2,6 @@ import {
   alphaPlane,
   blurImg,
   blurPlanes,
-  boxBlurPlane,
   clamp,
   cloneImg,
   colorMap,
@@ -90,7 +89,7 @@ function unsharp(img: Img, sigma: number, amount: number, threshold: number) {
   return img;
 }
 
-function convolve3(img: Img, k: number[], bias = 0, gray = false): Img {
+function convolve3(img: Img, k: number[]): Img {
   const { width: w, height: h, data: s } = img;
   const out = createImg(w, h);
   const d = out.data;
@@ -108,13 +107,9 @@ function convolve3(img: Img, k: number[], bias = 0, gray = false): Img {
       const r = 0 + s[i0] * k0 + s[i1] * k1 + s[i2] * k2 + s[i3] * k3 + s[i4] * k4 + s[i5] * k5 + s[i6] * k6 + s[i7] * k7 + s[i8] * k8;
       const g = 0 + s[i0 + 1] * k0 + s[i1 + 1] * k1 + s[i2 + 1] * k2 + s[i3 + 1] * k3 + s[i4 + 1] * k4 + s[i5 + 1] * k5 + s[i6 + 1] * k6 + s[i7 + 1] * k7 + s[i8 + 1] * k8;
       const b = 0 + s[i0 + 2] * k0 + s[i1 + 2] * k1 + s[i2 + 2] * k2 + s[i3 + 2] * k3 + s[i4 + 2] * k4 + s[i5 + 2] * k5 + s[i6 + 2] * k6 + s[i7 + 2] * k7 + s[i8 + 2] * k8;
-      if (gray) {
-        d[i4] = d[i4 + 1] = d[i4 + 2] = luma(r, g, b) + bias;
-      } else {
-        d[i4] = r + bias;
-        d[i4 + 1] = g + bias;
-        d[i4 + 2] = b + bias;
-      }
+      d[i4] = r;
+      d[i4 + 1] = g;
+      d[i4 + 2] = b;
       d[i4 + 3] = s[i4 + 3];
     }
   }
@@ -134,7 +129,7 @@ function median9(v: Float32Array) {
   return v[4];
 }
 
-function median3(img: Img): Img {
+export function median3(img: Img): Img {
   const { width: w, height: h, data: s } = img;
   const out = cloneImg(img);
   const d = out.data;
@@ -156,6 +151,70 @@ function median3(img: Img): Img {
     }
   }
   return out;
+}
+
+function colorPlanes(img: Img) {
+  const d = img.data;
+  const n = img.width * img.height;
+  const p = { y: new Float32Array(n), b: new Float32Array(n), r: new Float32Array(n) };
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    p.y[j] = luma(d[i], d[i + 1], d[i + 2]);
+    p.b[j] = d[i + 2] - p.y[j];
+    p.r[j] = d[i] - p.y[j];
+  }
+  return p;
+}
+
+function writeColor(img: Img, y: Float32Array, b: Float32Array, r: Float32Array) {
+  const d = img.data;
+  for (let i = 0, j = 0; j < y.length; i += 4, j++) {
+    const red = y[j] + r[j];
+    const blue = y[j] + b[j];
+    d[i] = red;
+    d[i + 1] = (y[j] - 0.2126 * red - 0.0722 * blue) / 0.7152;
+    d[i + 2] = blue;
+  }
+  return img;
+}
+
+const SIMILARITY = Float32Array.from({ length: 1025 }, (_, i) => Math.exp(-i / 128));
+
+function averageSimilar(img: Img, sigma: number, lumaTolerance: number, colorTolerance: number) {
+  const { width: w, height: h, data } = img;
+  let { y, b, r } = colorPlanes(img);
+  const ky = 64 / (lumaTolerance * lumaTolerance);
+  const kc = 64 / (colorTolerance * colorTolerance);
+  let left = sigma * sigma;
+  for (let gap = 1; left > 0 && gap < Math.max(w, h); gap *= 2) {
+    const side = Math.min(1, (2 * left) / (gap * gap)) / 4;
+    left -= 2 * side * gap * gap;
+    const kernel = [side, 1 - 2 * side, side];
+    const ny = new Float32Array(y.length), nb = new Float32Array(y.length), nr = new Float32Array(y.length);
+    for (let py = 0, i = 0; py < h; py++) {
+      const rows = [Math.max(py - gap, 0) * w, py * w, Math.min(py + gap, h - 1) * w];
+      for (let px = 0; px < w; px++, i++) {
+        const cols = [px > gap ? px - gap : 0, px, px + gap < w ? px + gap : w - 1];
+        const cy = y[i], cb = b[i], cr = r[i];
+        let sy = 0, sb = 0, sr = 0, sw = 0;
+        for (let v = 0; v < 3; v++) {
+          for (let u = 0; u < 3; u++) {
+            const j = rows[v] + cols[u];
+            const dy = y[j] - cy, db = b[j] - cb, dr = r[j] - cr;
+            const weight = kernel[v] * kernel[u] * data[j * 4 + 3] * SIMILARITY[Math.min(1024, (dy * dy * ky + (db * db + dr * dr) * kc) | 0)];
+            sy += y[j] * weight;
+            sb += b[j] * weight;
+            sr += r[j] * weight;
+            sw += weight;
+          }
+        }
+        ny[i] = sw ? sy / sw : cy;
+        nb[i] = sw ? sb / sw : cb;
+        nr[i] = sw ? sr / sw : cr;
+      }
+    }
+    [y, b, r] = [ny, nb, nr];
+  }
+  return { y, b, r };
 }
 
 function polarBlur(img: Img, cx: number, cy: number, mode: "spin" | "zoom", amount: number): Img {
@@ -437,9 +496,8 @@ export const filterGroups: Op[][] = [
       label: "Blur",
       params: [range("radius", "Radius", 1, 50, 4, "px")],
       run(img, p) {
-        const pl = toPlanes(img);
-        const { width: w, height: h } = pl;
-        return fromPlanes({ r: boxBlurPlane(pl.r, w, h, p.radius), g: boxBlurPlane(pl.g, w, h, p.radius), b: boxBlurPlane(pl.b, w, h, p.radius), a: boxBlurPlane(pl.a, w, h, p.radius), width: w, height: h });
+        const side = 2 * p.radius + 1;
+        return blurImg(img, Math.sqrt((side * side - 1) / 12));
       },
     },
     {
@@ -486,17 +544,8 @@ export const filterGroups: Op[][] = [
       label: "Smooth",
       params: [range("radius", "Radius", 1, 30, 4, "px"), range("threshold", "Edge threshold", 1, 100, 25)],
       run(img, p) {
-        const blurred = blurImg(img, p.radius);
-        const edges = convolve3(img, [-1, -1, -1, -1, 8, -1, -1, -1, -1], 0, true);
-        const d = img.data;
-        const bd = blurred.data;
-        const ed = edges.data;
-        const k = 100 / p.threshold;
-        for (let i = 0; i < d.length; i += 4) {
-          const keep = clamp((Math.abs(ed[i]) / 255) * k, 0, 1);
-          for (let c = 0; c < 4; c++) d[i + c] = bd[i + c] + (d[i + c] - bd[i + c]) * keep;
-        }
-        return img;
+        const { y, b, r } = averageSimilar(img, p.radius, p.threshold, p.threshold);
+        return writeColor(img, y, b, r);
       },
     },
   ],
@@ -508,7 +557,8 @@ export const filterGroups: Op[][] = [
       run(img, p) {
         let out = img;
         for (let i = 0; i < p.strength; i++) out = median3(out);
-        return out;
+        const { y, b, r } = averageSimilar(out, 2.6, 10, 20);
+        return writeColor(out, y, b, r);
       },
     },
     {
@@ -516,26 +566,8 @@ export const filterGroups: Op[][] = [
       label: "Reduce color noise",
       params: [range("amount", "Amount", 1, 20, 4, "px")],
       run(img, p) {
-        const { width: w, height: h, data: d } = img;
-        const n = w * h;
-        const cb = new Float32Array(n);
-        const cr = new Float32Array(n);
-        for (let i = 0, j = 0; j < n; i += 4, j++) {
-          const y = luma(d[i], d[i + 1], d[i + 2]);
-          cb[j] = d[i + 2] - y;
-          cr[j] = d[i] - y;
-        }
-        const bb = gaussPlane(cb, w, h, p.amount);
-        const br = gaussPlane(cr, w, h, p.amount);
-        for (let i = 0, j = 0; j < n; i += 4, j++) {
-          const y = luma(d[i], d[i + 1], d[i + 2]);
-          const r = y + br[j];
-          const b = y + bb[j];
-          d[i] = r;
-          d[i + 2] = b;
-          d[i + 1] = (y - 0.2126 * r - 0.0722 * b) / 0.7152;
-        }
-        return img;
+        const { b, r } = averageSimilar(img, p.amount, 25, 35);
+        return writeColor(img, lumaPlane(img), b, r);
       },
     },
     {
