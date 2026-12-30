@@ -225,7 +225,7 @@ export function cropTool(editor: Editor): Tool {
         });
         return input;
       };
-      const field = (label: string, input: HTMLElement) => el("label", { class: "field" }, label, input);
+      const field = (label: string, input: HTMLElement) => el("label", { class: "field" }, el("span", { class: "field-label" }, label), input);
       const r = current();
       const width = num(r?.w ?? 1, (v) => resize(v, current()?.h ?? v));
       const height = num(r?.h ?? 1, (v) => resize(current()?.w ?? v, v));
@@ -239,7 +239,7 @@ export function cropTool(editor: Editor): Tool {
         reset();
         editor.changed();
       };
-      const parts: HTMLElement[] = [field("Width", width), field("Height", height), el("span", { class: "field" }, "Constraint", segmented([["free", "Free"], ["ratio", "Ratio"], ["size", "Size"]], () => constraint, choose))];
+      const parts: HTMLElement[] = [field("Width", width), field("Height", height), el("span", { class: "field" }, el("span", { class: "field-label" }, "Constraint"), segmented([["free", "Free"], ["ratio", "Ratio"], ["size", "Size"]], () => constraint, choose))];
 
       if (constraint !== "free") {
         const setW = num(cw, (v) => {

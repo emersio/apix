@@ -181,7 +181,7 @@ export function gradientTool(editor: Editor): Tool {
       return el(
         "div",
         { class: "options" },
-        el("span", { class: "field" }, "Type", segmented([["linear", "Linear"], ["radial", "Radial"]], () => o.type, (v) => (o.type = v))),
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Type"), segmented([["linear", "Linear"], ["radial", "Radial"]], () => o.type, (v) => (o.type = v))),
         choice("Colors", [["fg-bg", "Primary → secondary"], ["fg-clear", "Primary → transparent"]], () => o.colors, (v) => (o.colors = v)),
         slider("Opacity", 1, 100, () => o.opacity, (v) => (o.opacity = v), "%").el,
         choice("Blend", BLEND_MODES, () => o.blend, (v) => (o.blend = v)),

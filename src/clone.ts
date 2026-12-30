@@ -13,6 +13,7 @@ export function cloneLayer(layer: Layer): Layer {
     mask: layer.mask && cloneCanvas(layer.mask),
     opacity: layer.opacity,
     visible: layer.visible,
+    locked: layer.locked,
     blend: layer.blend,
     vector: layer.vector && cloneVector(layer.vector),
   };

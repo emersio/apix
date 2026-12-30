@@ -10,6 +10,7 @@ export const PANELS = [
 export type PanelId = (typeof PANELS)[number]["id"];
 
 const CASCADE = 28;
+const MIN_PANEL = 120;
 
 export interface Dock {
   isShown(id: PanelId): boolean;
@@ -64,6 +65,8 @@ export function mountDock(onLayout: (refit: boolean) => void, saveAction: { run:
 
   const sync = () => {
     const shown = PANELS.filter((p) => !panel(p.id).hidden);
+    resize.hidden = panel("layers-panel").hidden || panel("history-panel").hidden || body.classList.contains("floating");
+    if (resize.hidden) layers.style.flex = "";
     body.classList.toggle("no-panels", !body.classList.contains("floating") && shown.length === 0);
     railButtons.forEach((b, i) => b.classList.toggle("active", !panel(PANELS[i].id).hidden));
     onLayout(false);
@@ -98,6 +101,21 @@ export function mountDock(onLayout: (refit: boolean) => void, saveAction: { run:
     draggable(root, header, () => body.classList.contains("floating"));
     root.addEventListener("pointerdown", () => raise(root), true);
   }
+
+  const layers = panel("layers-panel");
+  const resize = el("div", { class: "panel-resize", title: "Drag to resize" }, icon(icons.dots));
+  resize.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    resize.setPointerCapture(e.pointerId);
+    const from = layers.offsetHeight - e.clientY;
+    const room = layers.offsetHeight + panel("history-panel").offsetHeight - MIN_PANEL;
+    const move = (m: PointerEvent) => {
+      layers.style.flex = `0 0 ${Math.round(Math.max(MIN_PANEL, Math.min(room, from + m.clientY)))}px`;
+    };
+    resize.addEventListener("pointermove", move);
+    resize.addEventListener("lostpointercapture", () => resize.removeEventListener("pointermove", move), { once: true });
+  });
+  document.getElementById("history-panel")!.before(resize);
 
   const handle = el("div", { class: "toolbar-handle", title: "Drag to move" });
   toolbar.prepend(handle, el("div", { class: "splitter" }));

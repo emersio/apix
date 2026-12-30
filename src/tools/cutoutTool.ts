@@ -248,7 +248,7 @@ export function cutoutTool(editor: Editor): Tool {
         shape: el(
           "span",
           { class: "options" },
-          el("span", { class: "field" }, "Shape", segmented([["rect", "Rectangle"], ["ellipse", "Ellipse"], ["line", "Line"]], () => o.shape, (v) => (o.shape = v))),
+          el("span", { class: "field" }, el("span", { class: "field-label" }, "Shape"), segmented([["rect", "Rectangle"], ["ellipse", "Ellipse"], ["line", "Line"]], () => o.shape, (v) => (o.shape = v))),
           slider("Line width", 1, 500, () => o.lineWidth, (v) => (o.lineWidth = v), "px").el,
           slider("Feather", 0, 250, () => o.feather, (v) => (o.feather = v), "px").el,
         ),
@@ -272,7 +272,7 @@ export function cutoutTool(editor: Editor): Tool {
         gradient: el(
           "span",
           { class: "options" },
-          el("span", { class: "field" }, "Type", segmented([["linear", "Linear"], ["radial", "Radial"]], () => (o.radial ? "radial" : "linear"), (v) => (o.radial = v === "radial"))),
+          el("span", { class: "field" }, el("span", { class: "field-label" }, "Type"), segmented([["linear", "Linear"], ["radial", "Radial"]], () => (o.radial ? "radial" : "linear"), (v) => (o.radial = v === "radial"))),
         ),
       };
       const show = () => (Object.keys(sections) as Kind[]).forEach((k) => (sections[k].hidden = k !== o.kind));
@@ -309,7 +309,7 @@ export function cutoutTool(editor: Editor): Tool {
             editor.requestRender();
           }),
         ),
-        el("span", { class: "field" }, "Mode", segmented([["keep", "Keep"], ["remove", "Remove"]], () => (o.keep ? "keep" : "remove"), (v) => (o.keep = v === "keep"))),
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), segmented([["keep", "Keep"], ["remove", "Remove"]], () => (o.keep ? "keep" : "remove"), (v) => (o.keep = v === "keep"))),
         ...Object.values(sections),
         checkbox("Hint removed", () => o.hint, (v) => {
           o.hint = v;

@@ -10,7 +10,7 @@ const DRAG_START = 4;
 
 export function mountTabbar(root: HTMLElement, editor: Editor, actions: Actions) {
   const strip = el("div", { class: "tabs" });
-  const list = el("button", { type: "button", class: "icon-btn tab-list", title: "All open images" }, icon(icons.chevronDown));
+  const list = el("button", { type: "button", class: "icon-btn tab-list", title: "All open images" }, icon(icons.windows), icon(icons.chevronDown));
   root.append(strip, list);
   const nodes = new Map<Tab, HTMLElement>();
   let shownActive: Tab | null = null;

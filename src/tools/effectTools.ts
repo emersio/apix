@@ -213,7 +213,7 @@ export function focusTool(editor: Editor, runner: OpRunner): Tool {
       return el(
         "div",
         { class: "options" },
-        el("span", { class: "field" }, "Mode", segmented([["radial", "Radial"], ["linear", "Linear"], ["brush", "Brush"]], () => o.mode, (v) => {
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), segmented([["radial", "Radial"], ["linear", "Linear"], ["brush", "Brush"]], () => o.mode, (v) => {
           o.mode = v;
           if (session && v === "brush") {
             focus!.fill(0);
@@ -353,7 +353,7 @@ export function disperseTool(editor: Editor): Tool {
       return el(
         "div",
         { class: "options" },
-        el("span", { class: "field" }, "Mode", segmented([["mask", "Mask"], ["effect", "Effect"]], () => o.mode, (v) => {
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), segmented([["mask", "Mask"], ["effect", "Effect"]], () => o.mode, (v) => {
           o.mode = v;
           draw();
         })),

@@ -90,6 +90,15 @@ export class Editor {
     return layer;
   }
 
+  unlocked(what: string) {
+    const layer = this.layer;
+    if (layer?.locked) {
+      this.notify(`The layer is locked in position. Unlock it to ${what}.`);
+      return null;
+    }
+    return layer;
+  }
+
   get editingMask() {
     return this.maskTarget && !!this.layer?.mask;
   }

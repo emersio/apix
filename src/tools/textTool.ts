@@ -113,7 +113,26 @@ export function textTool(editor: Editor): Tool {
     editor.changed();
   }
 
+  function addText(v: TextVector, place: (canvas: HTMLCanvasElement) => { x: number; y: number }) {
+    const doc = editor.doc!;
+    const canvas = renderVector(v);
+    const { x, y } = place(canvas);
+    const layer = newLayer(PLACEHOLDER, canvas, Math.round(x), Math.round(y));
+    layer.vector = v;
+    const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
+    editor.exec(addLayer("Add text", doc, layer, above));
+    startEdit(layer, true);
+  }
+
+  function addCentered() {
+    const doc = editor.doc;
+    if (!doc) return;
+    if (editing) finish();
+    addText({ ...defaults.value, text: PLACEHOLDER, align: "center" }, (c) => ({ x: (doc.width - c.width) / 2, y: (doc.height - c.height) / 2 }));
+  }
+
   return {
+    addCentered,
     id: "text",
     label: "Text",
     key: "t",
@@ -133,12 +152,7 @@ export function textTool(editor: Editor): Tool {
         return;
       }
       const v = { ...defaults.value, text: PLACEHOLDER };
-      const canvas = renderVector(v);
-      const layer = newLayer(PLACEHOLDER, canvas, Math.round(e.x), Math.round(e.y - v.size * 0.8));
-      layer.vector = v;
-      const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
-      editor.exec(addLayer("Add text", doc, layer, above));
-      startEdit(layer, true);
+      addText(v, () => ({ x: e.x, y: e.y - v.size * 0.8 }));
     },
 
     overlay(ctx) {
@@ -151,7 +165,7 @@ export function textTool(editor: Editor): Tool {
       const controls = layer ? textControls(layerTarget(editor, layer)) : textControls(defaultsTarget(defaults));
       const lead = layer
         ? button("Edit text", () => startEdit(layer, false))
-        : el("span", { class: "hint" }, "Click the image to add text");
+        : button("Add text", addCentered);
       return el("div", { class: "options" }, lead, ...controls);
     },
   };

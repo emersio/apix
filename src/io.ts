@@ -48,7 +48,9 @@ export function newDocument(editor: Editor, name: string, width: number, height:
 export async function importBlob(editor: Editor, blob: Blob, name: string, into: Tab | null) {
   const canvas = await decode(blob);
   if (!into) {
-    editor.load(createDoc(name, canvas.width, canvas.height, newLayer("Background", canvas)), "Open");
+    const background = newLayer("Background", canvas);
+    background.locked = true;
+    editor.load(createDoc(name, canvas.width, canvas.height, background), "Open");
     return;
   }
   const doc = into.doc;
@@ -67,11 +69,13 @@ export async function openImage(editor: Editor, asLayer: boolean) {
   if (asLayer) {
     const into = editor.active;
     const path = await open({ multiple: false, directory: false, filters: [{ name: "Images", extensions: OPEN_EXTENSIONS }] });
-    if (path) await importBlob(editor, new Blob([await readFile(path)]), baseName(path), into);
-    return;
+    if (!path) return false;
+    await importBlob(editor, new Blob([await readFile(path)]), baseName(path), into);
+    return true;
   }
   const paths = await open({ multiple: true, directory: false, filters: [{ name: "Images", extensions: [...OPEN_EXTENSIONS, "ora"] }] });
   if (paths) await openEach(editor, paths, (path) => path, readFile);
+  return paths !== null;
 }
 
 export async function openFiles(editor: Editor, files: Iterable<File>) {

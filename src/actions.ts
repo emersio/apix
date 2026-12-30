@@ -54,6 +54,12 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     return to >= 0 && to < doc.layers.length ? { doc, layer, to } : null;
   };
 
+  const addWith = (id: string) => () => {
+    const tool = editor.tools.find((t) => t.id === id)!;
+    editor.setTool(tool);
+    tool.addCentered!();
+  };
+
   const reorder = (delta: 1 | -1) => () => {
     const t = target(delta);
     if (t) editor.exec(reorderLayer(t.doc, t.layer, t.to));
@@ -89,6 +95,14 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
         editor.exec(addLayer("New layer", doc, layer, above));
       },
+    },
+    addText: { label: "Text", enabled: hasDoc, run: addWith("text") },
+    addShape: { label: "Shape", enabled: hasDoc, run: addWith("shape") },
+    addFrame: { label: "Frame", enabled: hasDoc, run: addWith("frame") },
+    addImage: {
+      label: "Image",
+      enabled: hasDoc,
+      run: () => guard(openImage(editor, true).then((added) => added && editor.setTool(editor.tools.find((t) => t.id === "move")!))),
     },
     deleteLayer: {
       label: "Delete layer",
@@ -170,8 +184,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         if (v) stroke(editor, v.color, v.width, v.position);
       },
     },
-    freeTransform: { label: "Free transform", opens: true, keys: ["Ctrl+R", "Ctrl+T"], enabled: hasLayer, run: () => startTransform("free") },
-    freeDistort: { label: "Free distort", opens: true, keys: ["Ctrl+K"], enabled: hasLayer, run: () => startTransform("distort") },
+    freeTransform: { label: "Free transform", opens: true, keys: ["Ctrl+R", "Ctrl+T"], enabled: hasLayer, run: () => editor.unlocked("transform it") && startTransform("free") },
+    freeDistort: { label: "Free distort", opens: true, keys: ["Ctrl+K"], enabled: hasLayer, run: () => editor.unlocked("distort it") && startTransform("distort") },
     rotateLayerLeft: { label: "Rotate left / ccw", enabled: hasLayer, run: () => rotateLayer(editor, "ccw") },
     rotateLayerRight: { label: "Rotate right / cw", enabled: hasLayer, run: () => rotateLayer(editor, "cw") },
     flipLayerH: { label: "Flip horizontal", enabled: hasLayer, run: () => flipLayer(editor, "h") },

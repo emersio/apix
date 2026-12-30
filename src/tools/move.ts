@@ -1,8 +1,10 @@
-import { changeSelection, compound, moveLayer, pixelEdit, pixelsOf } from "../commands";
+import { changeSelection, compound, moveLayer, pixelEdit, pixelsOf, setLayerProp } from "../commands";
 import { context, createCanvas, type Layer } from "../doc";
 import type { Editor } from "../editor";
 import type { Command } from "../history";
+import { duplicate } from "../layers";
 import { cropMask, isEmpty, makeSelection, maskCanvas } from "../selection";
+import { button, el } from "../ui/controls";
 import { icons } from "../ui/icons";
 import type { Tool, ToolEvent } from "./tool";
 
@@ -43,7 +45,8 @@ export function moveTool(editor: Editor): Tool {
   let nudged: { command: Command; to: { x: number; y: number } } | null = null;
 
   function nudge(dx: number, dy: number) {
-    const layer = editor.layer!;
+    const layer = editor.unlocked("move it");
+    if (!layer) return;
     const to = { x: layer.x + dx, y: layer.y + dy };
     if (nudged && nudged.command === editor.history.current && editor.dirty) {
       Object.assign(nudged.to, to);
@@ -62,9 +65,21 @@ export function moveTool(editor: Editor): Tool {
     key: "v",
     icon: icons.move,
     cursor: "move",
+    optionsKey: () => `${editor.layer?.id}:${editor.layer?.locked}`,
+    options() {
+      const layer = editor.layer;
+      if (!layer?.locked) return el("div", { class: "options" });
+      return el(
+        "div",
+        { class: "options" },
+        button("Unlock", () => editor.exec(setLayerProp("Unlock layer", layer, "locked", true, false))),
+        button("Duplicate", () => duplicate(editor)),
+        el("span", {}, "Layer is locked in position, unlock to enable transforms."),
+      );
+    },
 
     down(e) {
-      const layer = editor.doc?.selection ? editor.pixelLayer("Moving selected pixels") : editor.layer;
+      const layer = editor.doc?.selection ? editor.pixelLayer("Moving selected pixels") : editor.unlocked("move it");
       if (!layer) return;
       const l = editor.doc?.selection ? lift(layer) : null;
       if (editor.doc?.selection && !l) return;

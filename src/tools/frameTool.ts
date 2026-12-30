@@ -55,7 +55,15 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
     }
   }
 
+  function addCentered() {
+    const doc = editor.doc;
+    if (!doc) return;
+    const s = Math.round(Math.min(doc.width, doc.height) * 0.5);
+    add((doc.width - s) / 2, (doc.height - s) / 2, s, s);
+  }
+
   return {
+    addCentered,
     id: "frame",
     label: "Frame",
     key: "n",
@@ -106,12 +114,7 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
       return el(
         "div",
         { class: "options" },
-        button("Add frame", () => {
-          const doc = editor.doc;
-          if (!doc) return;
-          const s = Math.round(Math.min(doc.width, doc.height) * 0.5);
-          add((doc.width - s) / 2, (doc.height - s) / 2, s, s);
-        }),
+        button("Add frame", addCentered),
         choice("Shape", [["rect", "Rectangle"], ["rounded", "Rounded"], ["ellipse", "Ellipse"], ["star", "Star"]], () => o.shape, (v) => (o.shape = v)),
         el("span", { class: "hint" }, "Drag to draw a frame, then Set image."),
       );

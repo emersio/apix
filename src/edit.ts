@@ -169,7 +169,7 @@ export function stroke(editor: Editor, color: string, width: number, position: S
 }
 
 export function rotateLayer(editor: Editor, turn: Turn) {
-  const layer = editor.layer;
+  const layer = editor.unlocked("rotate it");
   if (!layer) return;
   if (layer.vector) {
     editor.exec(changeVector("Rotate layer", layer, stateOf(layer), rendered(layer, transformVector(layer.vector, { rotate: turn === "cw" ? 90 : -90 }))));
@@ -186,7 +186,7 @@ export function rotateLayer(editor: Editor, turn: Turn) {
 }
 
 export function flipLayer(editor: Editor, axis: Axis) {
-  const layer = editor.layer;
+  const layer = editor.unlocked("flip it");
   if (!layer) return;
   if (layer.vector) {
     const v = layer.vector;
