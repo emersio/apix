@@ -63,21 +63,22 @@ flowchart LR
 | `selection.ts`, `transform.ts`, `geometry.ts`, `view.ts` | Selection masks (combine modes, magic wand, marching-ant edges, run-length encoding), mask geometry, the distance transform and homographies, rects, and view math. |
 | `vector.ts` | Text, shape and frame layers: their content, layout and `renderVector`. |
 | `retouch.ts`, `inpaint.ts`, `inpaintWorker.ts`, `cutout.ts` | Heal, liquify and disperse math; a multi-scale PatchMatch fill, run in a worker of its own per call; and the cutout tool's mask math. |
-| `actions.ts` | Every menu action with its shortcut and enabled test, and the menus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
-| `keys.ts` | How shortcuts are named: as written on Windows and Linux, and as ⌘, ⌥, ⇧ and ⌃ on a Mac. |
+| `actions.ts` | Every menu action with its shortcuts and enabled test, and the menus and their submenus: File, Edit, Image, Layer, Select, Adjustment, Filter, View and Help. |
+| `keys.ts` | How shortcuts are named (as written on Windows and Linux, and as ⌘, ⌥, ⇧ and ⌃ on a Mac), which action a key runs when several share it (the first one enabled), and the brush size keys. |
 | `io.ts` | Open (one tab per file), open as layer, open a URL, save behind a progress dialog, quick PNG export, print, picking a `.cube` LUT, the files the system opened with Apix, and closing tabs after asking about each unsaved one. |
 | `clone.ts` | Copies of a layer and of a whole document, sharing no canvas with the original, for Duplicate and for dragging a layer to another tab. |
 | `project.ts`, `ora.ts`, `zip.ts`, `pdf.ts` | Save formats: the OpenRaster project, its `stack.xml`, a zip writer (stored entries) and reader (stored and deflated), and a one-image PDF. |
 | `ai.ts`, `aiFeatures.ts`, `aiGeometry.ts` | The webview side of the AI commands (model status and download, `subjectMask`, `upscaleCanvas`, `generativeEdit`, provider settings in `localStorage`), the features built on them, and their sizing math. |
 | `ops/types.ts` | `Op` (id, label, params, `run(img, params)`) and its parameter kinds: range, select, color, curves and LUT. |
-| `ops/adjustments.ts`, `ops/filters.ts` | 21 adjustments, and 37 filters in 8 menu groups. Lens blur is defined beside them and run only by the Focus / Bokeh tool. |
+| `ops/adjustments.ts`, `ops/filters.ts` | 21 adjustments and 37 filters; `actions.ts` places them in the menus by label. Lens blur is defined beside them and run only by the Focus / Bokeh tool. |
 | `ops/registry.ts`, `ops/runner.ts`, `ops/worker.ts` | `opsById`; `OpRunner`, which owns the op worker and matches replies by sequence number, and `PreviewSession`; and the worker, which holds the source image and selection mask and runs an op on a copy. |
 | `ops/img.ts`, `ops/curves.ts` | Pixel helpers (histogram, blur, color conversion, blending through a mask), curves, `.cube` parsing and 3D LUT lookup. |
 | `tools/tool.ts`, `tools/*.ts` | The `Tool` interface (pointer handlers, overlay, options, activate, deactivate, reset on a tab switch, keys) and the tools: move, marquee, lasso, wand, crop, cutout, the retouch tools, focus, disperse, pen, brush, eraser, bucket, gradient, frame, shape, text, picker, zoom, hand and free transform, with shared dab and stroke code. |
-| `ui/menubar.ts`, `ui/toolbar.ts`, `ui/dock.ts`, `ui/panels.ts` | The menu bar, toolbar and options bar, panel docking (floating panels, quicklink bar, preview mode, theme), and the layers, history and navigator panels and status bar. The layers panel starts a layer drag from a row. |
-| `ui/tabbar.ts`, `ui/popupMenu.ts`, `ui/layerDrag.ts` | The tab bar (switching, reordering, closing, its right-click menu, the list of all tabs, and file drops), a menu shown at a point, and dragging a layer onto another tab's canvas. |
+| `ui/menubar.ts`, `ui/toolbar.ts`, `ui/dock.ts`, `ui/panels.ts` | The menu bar and its submenus, toolbar with tooltips and options bar, panel docking (floating panels, quicklink bar with Save, preview mode), and the layers, history and navigate panels. The layers panel starts a layer drag from a row. |
+| `ui/theme.ts`, `ui/canvasBars.ts` | The four workspace shades, sixteen accent colors and the transparency checkerboard, kept in `localStorage`; and what lies over the canvas: scrollbars, the size and zoom strip, and messages. |
+| `ui/tabbar.ts`, `ui/popupMenu.ts`, `ui/layerDrag.ts` | The tab bar, shown from two open images (switching, reordering, closing, its right-click menu, the list of all tabs, and file drops), a menu shown at a point, and dragging a layer onto another tab's canvas. |
 | `ui/opDialog.ts`, `ui/paramControls.ts`, `ui/curveEditor.ts` | The dialog for an op, with controls built from its params, a histogram and the curve editor. |
-| `ui/aiDialogs.ts`, `ui/preferences.ts` | The AI dialogs, and Preferences: the provider's base URL, model and key, and downloading and removing models. |
+| `ui/aiDialogs.ts`, `ui/preferences.ts` | The AI dialogs, and Preferences: the theme, the provider's base URL, model and key, and downloading and removing models. |
 | Other `ui/*.ts` | New document and URL dialogs, save options and the unsaved prompt, size dialogs, a generic form dialog, shortcuts, license, vector controls, and shared controls and icons. |
 
 ### Around them

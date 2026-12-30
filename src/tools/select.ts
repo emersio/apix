@@ -12,10 +12,10 @@ const MODES: [SelectMode, string][] = [["new", "New"], ["add", "Add"], ["subtrac
 const CLOSE_RADIUS = 7;
 const DOUBLE_CLICK_MS = 350;
 
-function modeAt(e: ToolEvent, base: SelectMode): SelectMode {
+export function modeAt(e: ToolEvent, base: SelectMode): SelectMode {
   if (e.shift && e.alt) return "intersect";
   if (e.shift) return "add";
-  if (e.alt) return "subtract";
+  if (e.alt || e.ctrl) return "subtract";
   return base;
 }
 
@@ -246,7 +246,7 @@ export function wandTool(editor: Editor): Tool {
 
   return {
     id: "wand",
-    label: "Magic wand",
+    label: "Wand",
     key: "w",
     icon: icons.wand,
     cursor: "crosshair",

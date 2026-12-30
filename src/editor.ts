@@ -6,7 +6,7 @@ import { History, type Command } from "./history";
 import type { Tool } from "./tools/tool";
 import { fit, recentered, type View } from "./view";
 
-const FIT_MARGIN = 32;
+const FIT_MARGIN = 20;
 
 export const NEVER_SAVED: unique symbol = Symbol("never saved");
 export type SavedMark = Command | null | typeof NEVER_SAVED;
@@ -28,8 +28,8 @@ export class Editor {
   viewport = { w: 0, h: 0 };
   tools: Tool[] = [];
   tool!: Tool;
-  primary = "#000000";
-  secondary = "#ffffff";
+  primary = "#ffffff";
+  secondary = "#000000";
   preview: Preview | null = null;
   pointer: { x: number; y: number } | null = null;
   maskTarget = false;

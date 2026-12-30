@@ -36,8 +36,8 @@ export function mountTabbar(root: HTMLElement, editor: Editor, actions: Actions)
         },
       },
       "-",
-      { label: "Save…", run: () => editor.activate(tab) && actions.save.run() },
-      { label: "Quick export image as PNG…", run: () => editor.activate(tab) && actions.exportImage.run() },
+      { label: "Save..", run: () => editor.activate(tab) && actions.save.run() },
+      { label: "Quick export image as PNG..", run: () => editor.activate(tab) && actions.exportImage.run() },
     ];
   }
 
@@ -95,7 +95,7 @@ export function mountTabbar(root: HTMLElement, editor: Editor, actions: Actions)
   }
 
   function redraw() {
-    root.hidden = editor.tabs.length === 0;
+    root.hidden = editor.tabs.length < 2;
     for (const tab of nodes.keys()) if (!editor.tabs.includes(tab)) nodes.delete(tab);
     const order = editor.tabs.map(nodeFor);
     if (order.some((node, i) => strip.children[i] !== node) || strip.children.length !== order.length) strip.replaceChildren(...order);

@@ -42,3 +42,10 @@ export function nextZoom(zoom: number, dir: 1 | -1) {
 export function recentered(v: View, from: { w: number; h: number }, to: { w: number; h: number }): View {
   return { zoom: v.zoom, panX: v.panX + (to.w - from.w) / 2, panY: v.panY + (to.h - from.h) / 2 };
 }
+
+export function scrollThumb(pan: number, length: number, visible: number): { start: number; length: number } | null {
+  if (length <= visible) return null;
+  const from = Math.min(0, pan);
+  const to = Math.max(visible, pan + length);
+  return { start: Math.max(0, -pan) / (to - from), length: visible / (to - from) };
+}

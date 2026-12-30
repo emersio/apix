@@ -1,21 +1,79 @@
 import type { Editor } from "../editor";
+import type { Tool } from "../tools/tool";
 import { el, icon } from "./controls";
 import { icons } from "./icons";
+
+const TOOLTIP_DELAY = 600;
+
+const HINTS: Record<string, string> = {
+  move: "Drag the active layer into place, or move the pixels inside a selection.",
+  marquee: "Select a rectangle or an ellipse. Edits then stay inside it.",
+  lasso: "Draw around an area to select it, freehand or point by point.",
+  wand: "Select neighboring pixels of a similar color with one click.",
+  crop: "Trim the image to a frame. Set a ratio or an exact size if you need one.",
+  cutout: "Hide parts of a layer behind a mask, and bring them back at any time.",
+  liquify: "Push, grow, shrink or twist parts of the image as if it were liquid.",
+  heal: "Paint over spots and unwanted objects to blend them away.",
+  clone: "Copy one part of the image onto another. Set the source first.",
+  detail: "Blur, sharpen or smudge just the area you brush.",
+  focus: "Keep one area sharp and blur the rest, like a wide-open lens.",
+  disperse: "Break the edge of a subject into scattered pieces.",
+  toning: "Lighten or darken the area you brush.",
+  temper: "Raise or lower color strength and warmth where you brush.",
+  pen: "Sketch with lines that change character with speed and style.",
+  brush: "Paint with the main color.",
+  eraser: "Erase pixels from the active layer.",
+  replace: "Swap the color under the brush for the main color and keep the shading.",
+  fill: "Pour the main color into an area of similar color.",
+  gradient: "Drag to blend from one color into another.",
+  frame: "Add a shaped frame and place a picture inside it.",
+  shape: "Add rectangles, ellipses, lines and stars that stay editable.",
+  text: "Add text that stays editable. Click the image to start.",
+  picker: "Take a color from the image. Hold Alt to set the alternate color.",
+  zoom: "Click to zoom in. Hold Alt and click to zoom out.",
+  hand: "Drag to move around the image.",
+};
 
 export function swapColors(editor: Editor) {
   [editor.primary, editor.secondary] = [editor.secondary, editor.primary];
   editor.changed();
 }
 
+function tooltips() {
+  const card = el("div", { id: "tooltip", hidden: true });
+  document.body.append(card);
+  let timer = 0;
+  const hide = () => {
+    window.clearTimeout(timer);
+    card.hidden = true;
+  };
+  return (button: HTMLElement, tool: Tool) => {
+    button.addEventListener("pointerenter", () => {
+      hide();
+      timer = window.setTimeout(() => {
+        card.replaceChildren(el("strong", {}, tool.label), el("p", {}, HINTS[tool.id]), el("span", {}, tool.key ? `Shortcut: ${tool.key.toUpperCase()}` : "Hold Space"));
+        card.hidden = false;
+        const r = button.getBoundingClientRect();
+        card.style.left = `${r.right + 10}px`;
+        card.style.top = `${Math.min(r.top, window.innerHeight - card.offsetHeight - 8)}px`;
+      }, TOOLTIP_DELAY);
+    });
+    button.addEventListener("pointerleave", hide);
+    button.addEventListener("pointerdown", hide);
+  };
+}
+
 export function mountToolbar(root: HTMLElement, editor: Editor) {
+  const describe = tooltips();
   const buttons = editor.tools.map((tool) => {
-    const b = el("button", { type: "button", class: "tool", title: tool.key ? `${tool.label} (${tool.key.toUpperCase()})` : `${tool.label} (hold Space)` }, icon(tool.icon));
+    const b = el("button", { type: "button", class: "tool", ariaLabel: tool.key ? `${tool.label} (${tool.key.toUpperCase()})` : `${tool.label} (hold Space)` }, icon(tool.icon));
     b.addEventListener("click", () => editor.setTool(tool));
+    describe(b, tool);
     return b;
   });
 
   const swatch = (which: "primary" | "secondary") => {
-    const input = el("input", { type: "color", class: `swatch ${which}`, title: which === "primary" ? "Primary color" : "Secondary color" });
+    const input = el("input", { type: "color", class: `swatch ${which}`, title: which === "primary" ? "Main color" : "Alternate color" });
     input.addEventListener("input", () => {
       editor[which] = input.value;
       editor.changed();
@@ -36,7 +94,11 @@ export function mountToolbar(root: HTMLElement, editor: Editor) {
   });
 }
 
-export function mountOptionsbar(root: HTMLElement, editor: Editor) {
+export function mountOptionsbar(root: HTMLElement, editor: Editor, goHome: () => void) {
+  const home = el("button", { type: "button", class: "home", title: "Start screen" }, icon(icons.home));
+  home.addEventListener("click", goHome);
+  const content = el("div", { class: "option-content" });
+  root.append(home, content);
   let shown: unknown = null;
   let shownKey = "";
   editor.onChange(() => {
@@ -44,6 +106,9 @@ export function mountOptionsbar(root: HTMLElement, editor: Editor) {
     if (shown === editor.tool && shownKey === key) return;
     shown = editor.tool;
     shownKey = key;
-    root.replaceChildren(el("span", { class: "tool-name" }, editor.tool.label), ...(editor.tool.options ? [editor.tool.options()] : []));
+    const mark = icon(editor.tool.icon);
+    mark.classList.add("tool-mark");
+    mark.title = editor.tool.label;
+    content.replaceChildren(mark, ...(editor.tool.options ? [editor.tool.options()] : []));
   });
 }

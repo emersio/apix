@@ -375,11 +375,11 @@ const center = (img: Img, p: Params) => [(img.width * p.cx) / 100, (img.height *
 const steps = (n: number) => Array.from({ length: n }, (_, i) => i / (n - 1) - 0.5);
 const centerParams = () => [range("cx", "Center X", 0, 100, 50, "%"), range("cy", "Center Y", 0, 100, 50, "%")];
 
-export const filterGroups: Op[][] = [
+const filterGroups: Op[][] = [
   [
     {
       id: "effects",
-      label: "Effects…",
+      label: "Effect library",
       params: [
         select("preset", "Preset", [
           ["warm-fade", "Warm fade"],
@@ -591,7 +591,7 @@ export const filterGroups: Op[][] = [
     },
     {
       id: "grain",
-      label: "Film grain",
+      label: "Grain",
       params: [range("amount", "Amount", 0, 100, 35, "%"), range("size", "Size", 1, 5, 1.5, "", 0.1)],
       run(img, p) {
         const { width: w, height: h, data: d } = img;
@@ -619,7 +619,7 @@ export const filterGroups: Op[][] = [
   [
     {
       id: "fringe",
-      label: "Color fringe",
+      label: "Fringe",
       params: [range("amount", "Amount", 0, 100, 20), ...centerParams()],
       run(img, p) {
         const [cx, cy] = center(img, p);
@@ -642,7 +642,7 @@ export const filterGroups: Op[][] = [
     },
     {
       id: "rgb-split",
-      label: "RGB split",
+      label: "RGB Split",
       params: [range("dx", "Offset X", -100, 100, 8, "px"), range("dy", "Offset Y", -100, 100, 0, "px")],
       run(img, p) {
         const red = remap(img, (x, y, o) => {
@@ -749,7 +749,7 @@ export const filterGroups: Op[][] = [
     },
     {
       id: "fish-eye",
-      label: "Fish-eye",
+      label: "Fish Eye",
       params: [range("amount", "Amount", -100, 100, 50), ...centerParams()],
       run(img, p) {
         const [cx, cy] = center(img, p);
@@ -787,7 +787,7 @@ export const filterGroups: Op[][] = [
     },
     {
       id: "polar",
-      label: "Polar coordinates",
+      label: "Polar Coordinates",
       params: [select("mode", "Mode", [["to-polar", "Rectangular to polar"], ["to-rect", "Polar to rectangular"]])],
       run(img, p) {
         const { width: w, height: h } = img;
@@ -853,7 +853,7 @@ export const filterGroups: Op[][] = [
     },
     {
       id: "glamour",
-      label: "Glamour glow",
+      label: "Glamour",
       params: [range("radius", "Radius", 1, 60, 12, "px"), range("amount", "Amount", 0, 100, 50, "%")],
       run(img, p) {
         const soft = blurImg(img, p.radius * scale(img) + 1);
@@ -983,7 +983,7 @@ export const filterGroups: Op[][] = [
     },
     {
       id: "mosaic",
-      label: "Mosaic tiles",
+      label: "Mosaic",
       params: [range("size", "Tile size", 4, 200, 24, "px"), range("grout", "Grout width", 0, 20, 2, "px"), color("groutColor", "Grout color", "#1c1c1c")],
       run(img, p) {
         const out = pixelate(img, p.size);

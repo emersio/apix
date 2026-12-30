@@ -5,6 +5,7 @@ export interface ToolEvent {
   sy: number;
   alt: boolean;
   shift: boolean;
+  ctrl?: boolean;
 }
 
 export interface Tool {

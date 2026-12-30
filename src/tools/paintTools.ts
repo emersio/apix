@@ -220,7 +220,7 @@ export function pickerTool(editor: Editor): Tool {
 
   return {
     id: "picker",
-    label: "Color picker",
+    label: "Picker",
     key: "i",
     icon: icons.picker,
     cursor: "crosshair",

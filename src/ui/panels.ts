@@ -8,6 +8,7 @@ import { MAX_ZOOM, MIN_ZOOM, nextZoom, zoomAt } from "../view";
 import { el, icon, twoTone } from "./controls";
 import { icons } from "./icons";
 import { startLayerDrag } from "./layerDrag";
+import { checkerPattern } from "./theme";
 
 const THUMB_W = 44;
 const THUMB_H = 32;
@@ -181,26 +182,8 @@ export function mountHistoryPanel(root: HTMLElement, editor: Editor) {
   });
 }
 
-export function mountStatusbar(root: HTMLElement, editor: Editor) {
-  const size = el("span");
-  const zoom = el("span");
-  const pos = el("span");
-  const target = el("span", { class: "target" });
-  const msg = el("span", { class: "message" });
-  root.append(size, zoom, pos, target, msg);
-  editor.onRender(() => {
-    const doc = editor.doc;
-    size.textContent = doc ? `${doc.width} × ${doc.height} px` : "";
-    zoom.textContent = doc ? `${Math.round(editor.view.zoom * 1000) / 10}%` : "";
-    const p = editor.pointer;
-    pos.textContent = doc && p ? `${Math.floor(p.x)}, ${Math.floor(p.y)}` : "";
-    target.textContent = editor.editingMask ? "Editing mask" : "";
-    msg.textContent = editor.message;
-  });
-}
-
-const NAV_W = 150;
-const NAV_H = 84;
+const NAV_W = 142;
+const NAV_H = 81;
 
 const zoomToSlider = (z: number) => (100 * Math.log(z / MIN_ZOOM)) / Math.log(MAX_ZOOM / MIN_ZOOM);
 const sliderToZoom = (t: number) => MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, t / 100);
@@ -212,14 +195,6 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
   thumb.style.height = `${NAV_H}px`;
   const ctx = thumb.getContext("2d") as CanvasRenderingContext2D;
   const image = el("canvas", { width: NAV_W * dpr, height: NAV_H * dpr });
-  const tile = el("canvas", { width: 8 * dpr, height: 8 * dpr });
-  const tc = tile.getContext("2d") as CanvasRenderingContext2D;
-  tc.fillStyle = "#aaa";
-  tc.fillRect(0, 0, tile.width, tile.height);
-  tc.fillStyle = "#888";
-  tc.fillRect(0, 0, tile.width / 2, tile.height / 2);
-  tc.fillRect(tile.width / 2, tile.height / 2, tile.width / 2, tile.height / 2);
-  const checker = ctx.createPattern(tile, "repeat") as CanvasPattern;
   const readout = (label: string) => {
     const value = el("span");
     return { el: el("span", { class: "nav-value" }, el("span", { class: "nav-label" }, label), value), value };
@@ -269,7 +244,7 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
     if (!doc) return;
     const s = Math.min(image.width / doc.width, image.height / doc.height);
     place = { s, x: Math.round((image.width - doc.width * s) / 2), y: Math.round((image.height - doc.height * s) / 2) };
-    ic.fillStyle = checker;
+    ic.fillStyle = checkerPattern(ic, 4 * dpr);
     ic.fillRect(place.x, place.y, Math.round(doc.width * s), Math.round(doc.height * s));
     ic.save();
     ic.setTransform(s, 0, 0, s, place.x, place.y);
