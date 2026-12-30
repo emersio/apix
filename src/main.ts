@@ -11,7 +11,7 @@ import { adjustments, filters } from "./ops/registry";
 import { OpRunner } from "./ops/runner";
 import type { Op } from "./ops/types";
 import { prefs } from "./prefs";
-import { Renderer } from "./render";
+import { onScaleChange, Renderer } from "./render";
 import { cropTool } from "./tools/crop";
 import { moveTool } from "./tools/move";
 import { handTool, panner, zoomTool } from "./tools/navigate";
@@ -172,6 +172,7 @@ new ResizeObserver(() => {
     editor.fitView();
   }
 }).observe(workspace);
+onScaleChange(() => renderer.resize(editor.viewport.w, editor.viewport.h));
 
 const pan = panner(editor);
 let spaceHeld = false;

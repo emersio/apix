@@ -93,6 +93,17 @@ export class Renderer {
   }
 }
 
+export function onScaleChange(fn: () => void) {
+  window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      onScaleChange(fn);
+      fn();
+    },
+    { once: true },
+  );
+}
+
 export function drawAnts(ctx: CanvasRenderingContext2D, segs: ArrayLike<number>, zoom: number, panX: number, panY: number) {
   const ox = Math.round(panX) + 0.5;
   const oy = Math.round(panY) + 0.5;
