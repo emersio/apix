@@ -1,9 +1,11 @@
 import type { Actions } from "../actions";
 import { setLayerProp } from "../commands";
 import { drawLayer } from "../compose";
-import type { Layer } from "../doc";
+import type { Doc, Layer } from "../doc";
 import type { Editor } from "../editor";
+import { linkLayers } from "../layers";
 import { adjustments, filters } from "../ops/registry";
+import { pick, picked, togglePick } from "../picked";
 import { kindName } from "../vector";
 import { MAX_ZOOM, MIN_ZOOM, nextZoom, zoomAt } from "../view";
 import { el, icon } from "./controls";
@@ -65,7 +67,17 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
     actionButton(actions.deleteLayer, icons.trash),
   ];
 
-  root.append(list, el("footer", { class: "panel-actions" }, ...buttons.map((x) => x.b)));
+  const link = el("button", { type: "button", class: "icon-btn link", hidden: true }, icon(icons.link));
+  link.addEventListener("click", () => linkLayers(editor));
+  const syncPicked = (doc: Doc | null) => {
+    const chosen = doc ? picked(doc) : [];
+    const linked = chosen.length > 0 && chosen[0].link !== null && chosen.every((l) => l.link === chosen[0].link);
+    link.hidden = chosen.length < 2 && !linked;
+    link.title = linked ? "Unlink layers" : "Link layers";
+    settings.hidden = chosen.length > 1;
+  };
+
+  root.append(list, el("footer", { class: "panel-actions" }, link, ...buttons.map((x) => x.b)));
   mountLayerFlyout(editor, actions, settings);
 
   list.addEventListener("dblclick", (e) => {
@@ -99,10 +111,12 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
   editor.onChange(() => {
     const doc = editor.doc;
     buttons.forEach((x) => x.sync());
+    syncPicked(doc);
     if (!doc) {
       list.replaceChildren();
       return;
     }
+    const chosen = picked(doc);
     list.replaceChildren(
       ...[...doc.layers].reverse().map((l) => {
         const eye = el("button", { type: "button", class: "icon-btn eye", title: l.visible ? "Hide layer" : "Show layer" }, icon(l.visible ? icons.eye : icons.eyeOff));
@@ -122,15 +136,24 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
         const onMask = active && editor.editingMask;
         const thumbs = [thumbnail(l.canvas, "pixels", active && !onMask && !!l.mask)];
         if (l.mask) thumbs.push(thumbnail(l.mask, "mask", onMask));
-        const row = el("li", { class: `layer${active ? " active" : ""}${l.visible ? "" : " off"}` }, ...thumbs, label, lock, eye);
+        const row = el("li", { class: `layer${chosen.includes(l) ? " active" : ""}${l.visible ? "" : " off"}` }, ...thumbs, label, ...(l.link === null ? [] : [el("span", { class: "linked", title: "Linked" }, icon(icons.link))]), lock, eye);
         row.dataset.id = String(l.id);
         row.addEventListener("pointerdown", (e) => {
           const t = e.target as HTMLElement;
           if (t.closest(".eye, .lock, .rename")) return;
+          if (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+            if (e.shiftKey) {
+              const ends = [doc.layers.indexOf(editor.layer!), doc.layers.indexOf(l)].sort((a, b) => a - b);
+              pick(doc, doc.layers.slice(ends[0], ends[1] + 1).map((x) => x.id), doc.activeId);
+            } else togglePick(doc, l.id);
+            editor.maskTarget = false;
+            editor.changed();
+            return;
+          }
           if (e.button === 0) startLayerDrag(editor, l, thumbs[0], e);
           const maskTarget = t.classList.contains("mask") || (doc.activeId === l.id && !t.classList.contains("pixels") && editor.maskTarget);
-          if (doc.activeId === l.id && maskTarget === editor.maskTarget) return;
-          doc.activeId = l.id;
+          if (doc.activeId === l.id && maskTarget === editor.maskTarget && picked(doc).length === 1) return;
+          pick(doc, [l.id]);
           editor.maskTarget = maskTarget;
           editor.changed();
         });

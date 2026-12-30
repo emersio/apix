@@ -7,6 +7,7 @@ export type StrokePosition = "inside" | "center" | "outside";
 export type Matrix3 = number[];
 
 const INF = 1e20;
+const ROUNDING = 1e-6;
 
 function dt1d(f: Float64Array, n: number, d: Float64Array, v: Int32Array, z: Float64Array) {
   let k = 0;
@@ -170,7 +171,7 @@ export function warpToQuad(src: Img, quad: Quad, bounds: Rect): Img {
 export function quadBounds(quad: Quad): Rect {
   const xs = quad.map((p) => p[0]);
   const ys = quad.map((p) => p[1]);
-  const x = Math.floor(Math.min(...xs));
-  const y = Math.floor(Math.min(...ys));
-  return { x, y, w: Math.ceil(Math.max(...xs)) - x, h: Math.ceil(Math.max(...ys)) - y };
+  const x = Math.floor(Math.min(...xs) + ROUNDING);
+  const y = Math.floor(Math.min(...ys) + ROUNDING);
+  return { x, y, w: Math.ceil(Math.max(...xs) - ROUNDING) - x, h: Math.ceil(Math.max(...ys) - ROUNDING) - y };
 }

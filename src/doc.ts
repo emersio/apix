@@ -33,6 +33,7 @@ export interface Layer {
   opacity: number;
   visible: boolean;
   locked: boolean;
+  link: number | null;
   blend: Blend;
   vector: Vector | null;
 }
@@ -43,6 +44,7 @@ export interface Doc {
   height: number;
   layers: Layer[];
   activeId: number;
+  picked: number[];
   selection: Selection | null;
   savedSelection: SavedSelection | null;
   background: string | null;
@@ -74,7 +76,7 @@ export function context(canvas: HTMLCanvasElement) {
 }
 
 export function newLayer(name: string, canvas: HTMLCanvasElement, x = 0, y = 0): Layer {
-  return { id: nextLayerId++, name, canvas, mask: null, x, y, opacity: 1, visible: true, locked: false, blend: "source-over", vector: null };
+  return { id: nextLayerId++, name, canvas, mask: null, x, y, opacity: 1, visible: true, locked: false, link: null, blend: "source-over", vector: null };
 }
 
 export function cloneCanvas(source: HTMLCanvasElement) {
@@ -84,7 +86,7 @@ export function cloneCanvas(source: HTMLCanvasElement) {
 }
 
 export function createDoc(name: string, width: number, height: number, layer: Layer): Doc {
-  return { name, width, height, layers: [layer], activeId: layer.id, selection: null, savedSelection: null, background: null };
+  return { name, width, height, layers: [layer], activeId: layer.id, picked: [], selection: null, savedSelection: null, background: null };
 }
 
 export function activeLayer(doc: Doc) {

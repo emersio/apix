@@ -23,6 +23,26 @@ export function invertMask(mask: Uint8Array) {
   return mask.map((v) => 255 - v);
 }
 
+export const hardEdges = (mask: Uint8Array) => mask.map((v) => (v >= 128 ? 255 : 0));
+
+export function softEdges(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const rows = new Uint16Array(mask.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      rows[i] = mask[x ? i - 1 : i] + 2 * mask[i] + mask[x < w - 1 ? i + 1 : i];
+    }
+  }
+  const out = new Uint8Array(mask.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      out[i] = Math.round((rows[y ? i - w : i] + 2 * rows[i] + rows[y < h - 1 ? i + w : i]) / 16);
+    }
+  }
+  return out;
+}
+
 export function isEmpty(mask: Uint8Array) {
   for (let i = 0; i < mask.length; i++) if (mask[i]) return false;
   return true;

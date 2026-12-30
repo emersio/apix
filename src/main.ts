@@ -34,6 +34,7 @@ import { mountDock } from "./ui/dock";
 import { newDocumentDialog } from "./ui/fileDialogs";
 import { mountHistoryPanel, mountLayersPanel, mountNavigatorPanel } from "./ui/panels";
 import { mountCanvasBars } from "./ui/canvasBars";
+import { canvasMenu } from "./ui/canvasMenu";
 import { theme } from "./ui/theme";
 import { mountTabbar } from "./ui/tabbar";
 import { mountOptionsbar, mountToolbar, swapColors } from "./ui/toolbar";
@@ -45,7 +46,7 @@ theme.load();
 const editor = new Editor();
 const runner = new OpRunner();
 editor.tools = [
-  moveTool(editor),
+  moveTool(editor, (mode) => beginTransform(mode)),
   marqueeTool(editor),
   lassoTool(editor),
   wandTool(editor),
@@ -109,10 +110,12 @@ const dock = mountDock(
   },
   { run: () => actions.save.run() },
 );
-const actions = buildActions(editor, dock, showNewDialog, (mode) => {
+function beginTransform(mode: "free" | "distort") {
+  if (mode === "free" && !editor.doc?.selection) return editor.setTool(editor.tools.find((t) => t.id === "move")!);
   if (editor.tool !== transforms.free && editor.tool !== transforms.distort) resumeTool = editor.tool;
   editor.setTool(transforms[mode]);
-});
+}
+const actions = buildActions(editor, dock, showNewDialog, beginTransform);
 const openOp = (op: Op) => runOp(editor, runner, op, pickCube);
 const adjustActions = opActions(editor, adjustments, openOp);
 const filterActions = opActions(editor, filters, openOp);
@@ -206,6 +209,7 @@ viewport.addEventListener("pointermove", (e) => {
   editor.pointer = { x: te.x, y: te.y };
   if (pan.active) pan.drag(te.sx, te.sy);
   else if (toolDown) editor.tool.move?.(te);
+  else editor.tool.hover?.(te);
   updateCursor(te);
   editor.requestRender();
 });
@@ -222,6 +226,12 @@ const release = (e: PointerEvent) => {
 };
 viewport.addEventListener("pointerup", release);
 viewport.addEventListener("pointercancel", release);
+viewport.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (editor.tool.id !== "move" || !editor.doc || toolDown) return;
+  const te = toolEvent(e);
+  canvasMenu(editor, actions, { left: e.clientX, top: e.clientY, x: te.x, y: te.y });
+});
 viewport.addEventListener("pointerleave", () => {
   editor.pointer = null;
   editor.requestRender();

@@ -1,10 +1,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addLayer, deleteLayer, reorderLayer } from "./commands";
+import { addLayer, reorderLayer } from "./commands";
 import { context, createCanvas, newLayer } from "./doc";
 import type { Editor } from "./editor";
-import { clear, copy, cut, fill, flipLayer, hasFreshClip, pasteInternal, rotateLayer, selectionToLayer, stroke } from "./edit";
+import { clear, copy, cut, cutLayer, fill, flipLayer, hasFreshClip, pasteInternal, rotateLayer, selectionToLayer, stroke } from "./edit";
 import { canvasSize, changeBackground, cropToSelection, flipImage, resizeImage, rotateImage, trim } from "./image";
-import { canMergeDown, duplicate, flattenImage, mergeDown, mergeVisible } from "./layers";
+import { canMergeDown, deleteLayers, duplicate, flattenImage, mergeDown, mergeVisible } from "./layers";
 import { addMask, applyMask, extractMask, invertLayerMask, maskToSelection, removeMask, selectionToMask } from "./masks";
 import { isMac, keyLabel } from "./keys";
 import { closeTabs, importBlob, openImage, openUrl, printImage, quickExportImage, quickExportLayer, saveDocument } from "./io";
@@ -108,11 +108,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       label: "Delete layer",
       keys: ["Delete", "Backspace"],
       enabled: () => (editor.doc?.layers.length ?? 0) > 1,
-      run: () => {
-        const doc = editor.doc;
-        const layer = editor.layer;
-        if (doc && layer && doc.layers.length > 1) editor.exec(deleteLayer(doc, layer));
-      },
+      run: () => deleteLayers(editor),
     },
     duplicate: { label: "Duplicate layer", keys: ["Ctrl+D", "Ctrl+J"], enabled: hasLayer, run: () => duplicate(editor) },
     mergeDown: { label: "Merge down", keys: ["Ctrl+6"], enabled: () => canMergeDown(editor), run: () => mergeDown(editor) },
@@ -135,7 +131,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     selectionToMask: { label: "Convert to mask", enabled: () => hasSelection() && hasLayer(), run: () => selectionToMask(editor) },
     layerUp: { label: "Bring forward / up", keys: ["Ctrl+4", "Ctrl+]"], run: reorder(1), enabled: () => target(1) !== null },
     layerDown: { label: "Send backward / down", keys: ["Ctrl+5", "Ctrl+["], run: reorder(-1), enabled: () => target(-1) !== null },
-    cut: { label: "Cut", keys: ["Ctrl+X"], enabled: hasSelection, run: () => cut(editor) },
+    cut: { label: "Cut", keys: ["Ctrl+X"], enabled: () => hasSelection() || (editor.doc?.layers.length ?? 0) > 1, run: () => (hasSelection() ? cut(editor) : cutLayer(editor)) },
     copy: { label: "Copy", keys: ["Ctrl+C"], enabled: hasLayer, run: () => copy(editor) },
     paste: {
       label: "Paste",
@@ -184,8 +180,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         if (v) stroke(editor, v.color, v.width, v.position);
       },
     },
-    freeTransform: { label: "Free transform", opens: true, keys: ["Ctrl+R", "Ctrl+T"], enabled: hasLayer, run: () => editor.unlocked("transform it") && startTransform("free") },
-    freeDistort: { label: "Free distort", opens: true, keys: ["Ctrl+K"], enabled: hasLayer, run: () => editor.unlocked("distort it") && startTransform("distort") },
+    freeTransform: { label: "Free transform", opens: true, keys: ["Ctrl+R", "Ctrl+T"], enabled: hasLayer, run: () => (hasSelection() ? editor.pixelLayer("Transform") : editor.unlocked("transform it")) && startTransform("free") },
+    freeDistort: { label: "Free distort", opens: true, keys: ["Ctrl+K"], enabled: hasLayer, run: () => (hasSelection() || editor.unlocked("distort it")) && editor.pixelLayer("Distort") && startTransform("distort") },
     rotateLayerLeft: { label: "Rotate left / ccw", enabled: hasLayer, run: () => rotateLayer(editor, "ccw") },
     rotateLayerRight: { label: "Rotate right / cw", enabled: hasLayer, run: () => rotateLayer(editor, "cw") },
     flipLayerH: { label: "Flip horizontal", enabled: hasLayer, run: () => flipLayer(editor, "h") },

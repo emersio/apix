@@ -133,6 +133,7 @@ export function textTool(editor: Editor): Tool {
 
   return {
     addCentered,
+    edit: (layer) => startEdit(layer, false),
     id: "text",
     label: "Text",
     key: "t",

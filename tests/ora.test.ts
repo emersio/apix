@@ -40,9 +40,9 @@ describe("OpenRaster stack", () => {
     height: 480,
     background: "#ffffff",
     layers: [
-      { name: "Background", src: "data/layer1.png", x: 0, y: 0, opacity: 1, visible: true, locked: false, blend: "source-over", mask: null, vector: null },
-      { name: "Cut <out> & \"kept\"", src: "data/layer2.png", x: -12, y: 30, opacity: 0.5, visible: false, locked: false, blend: "multiply", mask: "data/layer2-mask.png", vector: null },
-      { name: "Title", src: "data/layer3.png", x: 5, y: 6, opacity: 1, visible: true, locked: false, blend: "exclusion", mask: null, vector: "data/layer3.json" },
+      { name: "Background", src: "data/layer1.png", x: 0, y: 0, opacity: 1, visible: true, locked: false, link: null, blend: "source-over", mask: null, vector: null },
+      { name: "Cut <out> & \"kept\"", src: "data/layer2.png", x: -12, y: 30, opacity: 0.5, visible: false, locked: false, link: null, blend: "multiply", mask: "data/layer2-mask.png", vector: null },
+      { name: "Title", src: "data/layer3.png", x: 5, y: 6, opacity: 1, visible: true, locked: false, link: null, blend: "exclusion", mask: null, vector: "data/layer3.json" },
     ],
   };
 

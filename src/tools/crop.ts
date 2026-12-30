@@ -1,9 +1,12 @@
+import { placed, sourceOf } from "../arrange";
+import { inscribedScale, turnBox } from "../box";
 import { changeFrame, changeSelection, compound } from "../commands";
-import { croppedFrame, frameOf } from "../doc";
+import { croppedFrame, frameOf, restoreFrame, type Doc } from "../doc";
 import type { Editor } from "../editor";
 import { aspectFrom, fitAspect, normRect, type Rect } from "../geometry";
+import type { Command } from "../history";
 import { transformDoc } from "../image";
-import { button, el, segmented } from "../ui/controls";
+import { button, el, segmented, slider } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { toScreen } from "../view";
 import type { Tool, ToolEvent } from "./tool";
@@ -46,9 +49,11 @@ export function cropTool(editor: Editor): Tool {
   let rect: Rect | null = null;
   let drag: { mode: Mode; start: Rect; origin: ToolEvent } | null = null;
   let constraint: Constraint = "free";
+  let angle = 0;
   let cw = 1;
   let ch = 1;
   let fields: { width: HTMLInputElement; height: HTMLInputElement } | null = null;
+  let straighten: ReturnType<typeof slider> | null = null;
 
   const ratio = () => cw / ch;
   const current = (): Rect | null => rect ?? (editor.doc ? { x: 0, y: 0, w: editor.doc.width, h: editor.doc.height } : null);
@@ -75,7 +80,35 @@ export function cropTool(editor: Editor): Tool {
     const doc = editor.doc;
     drag = null;
     rect = doc && constraint !== "free" ? fitAspect(doc.width, doc.height, ratio()) : null;
+    editor.tilt = 0;
+    if (doc && angle) {
+      const { w, h } = rect ?? { w: doc.width, h: doc.height };
+      const scale = inscribedScale(doc.width, doc.height, w, h, angle);
+      const [across, down] = [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
+      rect = { x: Math.round((doc.width - across) / 2), y: Math.round((doc.height - down) / 2), w: across, h: down };
+      editor.tilt = angle;
+    }
     editor.requestRender();
+  }
+
+  function clear() {
+    angle = 0;
+    reset();
+    straighten?.sync();
+  }
+
+  function applyTilted(doc: Doc, r: Rect) {
+    const scale = constraint === "size" ? cw / r.w : 1;
+    const size = constraint === "size" ? { w: cw, h: ch } : { w: r.w, h: r.h };
+    const turned = doc.layers.map((layer) => {
+      const b = turnBox(sourceOf(layer).box, doc.width / 2, doc.height / 2, angle);
+      return placed("Crop", layer, { ...b, cx: (b.cx - r.x) * scale, cy: (b.cy - r.y) * scale, w: b.w * scale, h: b.h * scale }, true);
+    });
+    if (turned.some((c) => !c)) return editor.notify("The straightened image would be too large.");
+    const frame = frameOf(doc);
+    const resize = { label: "Crop", redo: () => Object.assign(doc, { width: size.w, height: size.h }), undo: () => restoreFrame(doc, frame) };
+    const selection = doc.selection ? [changeSelection("Crop", doc, doc.selection, null)] : [];
+    editor.exec(compound("Crop", [...selection, ...(turned as Command[]), resize]));
   }
 
   function resize(w: number, h: number) {
@@ -93,6 +126,10 @@ export function cropTool(editor: Editor): Tool {
     const doc = editor.doc;
     const r = current();
     if (!doc || !r) return;
+    if (angle && r.w >= 1 && r.h >= 1) {
+      applyTilted(doc, r);
+      return clear();
+    }
     const unchanged = r.x === 0 && r.y === 0 && r.w === doc.width && r.h === doc.height;
     if (constraint === "size" && r.w >= 1 && r.h >= 1 && (!unchanged || r.w !== cw || r.h !== ch)) {
       const sx = cw / r.w;
@@ -112,8 +149,9 @@ export function cropTool(editor: Editor): Tool {
     icon: icons.crop,
     cursor: "crosshair",
     cursorAt: (e) => CURSORS[drag?.mode ?? hit(e)],
-    activate: reset,
-    deactivate: reset,
+    activate: clear,
+    deactivate: clear,
+    reset: clear,
 
     down(e) {
       const start = current();
@@ -172,7 +210,7 @@ export function cropTool(editor: Editor): Tool {
 
     keydown(e) {
       if (e.key === "Enter") apply();
-      else if (e.key === "Escape") reset();
+      else if (e.key === "Escape") clear();
       else return false;
       return true;
     },
@@ -230,6 +268,10 @@ export function cropTool(editor: Editor): Tool {
       const width = num(r?.w ?? 1, (v) => resize(v, current()?.h ?? v));
       const height = num(r?.h ?? 1, (v) => resize(current()?.w ?? v, v));
       fields = { width, height };
+      straighten = slider("Straighten", -25, 25, () => +((angle * 180) / Math.PI).toFixed(2), (v) => {
+        angle = (v * Math.PI) / 180;
+        reset();
+      }, "°", 0.25);
 
       const choose = (c: Constraint) => {
         const doc = editor.doc;
@@ -239,7 +281,7 @@ export function cropTool(editor: Editor): Tool {
         reset();
         editor.changed();
       };
-      const parts: HTMLElement[] = [field("Width", width), field("Height", height), el("span", { class: "field" }, el("span", { class: "field-label" }, "Constraint"), segmented([["free", "Free"], ["ratio", "Ratio"], ["size", "Size"]], () => constraint, choose))];
+      const parts: HTMLElement[] = [field("Width", width), field("Height", height), straighten.el, el("span", { class: "field" }, el("span", { class: "field-label" }, "Constraint"), segmented([["free", "Free"], ["ratio", "Ratio"], ["size", "Size"]], () => constraint, choose))];
 
       if (constraint !== "free") {
         const setW = num(cw, (v) => {
@@ -265,7 +307,7 @@ export function cropTool(editor: Editor): Tool {
         });
         parts.push(field("W", setW), field("H", setH), field("Preset", preset));
       }
-      return el("div", { class: "options" }, ...parts, button("Reset", reset), button("Apply", apply, "primary"));
+      return el("div", { class: "options" }, ...parts, button("Reset", clear), button("Apply", apply, "primary"));
     },
   };
 }

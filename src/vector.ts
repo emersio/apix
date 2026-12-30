@@ -299,8 +299,10 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: FrameContent & { w: number;
   }
 }
 
+export const contentHeight = (v: Vector) => (v.kind === "text" ? textHeight(v as TextContent & { w: number }) : v.h);
+
 export function renderVector(v: Vector): HTMLCanvasElement {
-  const h = v.kind === "text" ? textHeight(v as TextContent & { w: number }) : v.h;
+  const h = contentHeight(v);
   const shadow = v.styles.shadow.on ? v.styles.shadow.blur * 2 + Math.max(Math.abs(v.styles.shadow.dx), Math.abs(v.styles.shadow.dy)) : 0;
   const outline = v.styles.outline.on ? v.styles.outline.width : 0;
   const curve = v.kind === "text" && v.curve ? (v as TextContent).size * 2 + Math.abs(v.curve) * 2 : 0;

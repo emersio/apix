@@ -58,19 +58,24 @@ export class Renderer {
     lc.setTransform(1, 0, 0, 1, 0, 0);
     lc.clearRect(0, 0, this.layers.width, this.layers.height);
     lc.save();
-    lc.setTransform(dpr, 0, 0, dpr, 0, 0);
-    lc.beginPath();
-    lc.rect(panX, panY, w, h);
-    lc.clip();
     lc.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
-    lc.imageSmoothingEnabled = zoom < 1;
+    if (editor.tilt) {
+      lc.translate(doc.width / 2, doc.height / 2);
+      lc.rotate(editor.tilt);
+      lc.translate(-doc.width / 2, -doc.height / 2);
+    }
+    lc.beginPath();
+    lc.rect(0, 0, doc.width, doc.height);
+    lc.clip();
+    lc.imageSmoothingEnabled = zoom < 1 || editor.tilt !== 0;
     lc.imageSmoothingQuality = "high";
     if (doc.background) {
       lc.fillStyle = doc.background;
       lc.fillRect(0, 0, doc.width, doc.height);
     }
     for (const layer of doc.layers) {
-      if (layer.visible) drawLayer(lc, layer, editor.preview?.layerId === layer.id ? editor.preview : null);
+      const live = editor.preview;
+      if (layer.visible) drawLayer(lc, layer, live && (live.layerId === layer.id || live.also?.includes(layer.id)) ? live : null);
     }
     lc.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -80,7 +85,7 @@ export class Renderer {
     ctx.strokeStyle = "rgba(0,0,0,0.6)";
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(panX) - 0.5, Math.round(panY) - 0.5, Math.round(w) + 1, Math.round(h) + 1);
-    if (doc.selection) {
+    if (doc.selection && !editor.preview?.hidesSelection) {
       const { dx, dy } = editor.selectionOffset;
       drawAnts(ctx, doc.selection.segments, zoom, panX + dx * zoom, panY + dy * zoom);
     }

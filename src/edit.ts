@@ -1,8 +1,9 @@
-import { addLayer, changeSelection, compound, maskOf, pixelEdit, pixelsOf, placementOf, replaceCanvas, type Surface } from "./commands";
+import { addLayer, changeSelection, compound, deleteLayer, maskOf, pixelEdit, pixelsOf, placementOf, replaceCanvas, type Surface } from "./commands";
 import { maskValue, opaqueCanvas, paintMask } from "./masks";
 import { changeVector, rendered, stateOf, transformVector } from "./vector";
 import { context, createCanvas, flipCanvas, newLayer, rotateCanvas } from "./doc";
 import type { Editor } from "./editor";
+import { carry } from "./origin";
 import type { Rect } from "./geometry";
 import type { Command } from "./history";
 import { cropMask, maskCanvas } from "./selection";
@@ -120,6 +121,13 @@ export function cut(editor: Editor) {
   if (step) editor.exec(step);
 }
 
+export function cutLayer(editor: Editor) {
+  const doc = editor.doc;
+  const layer = editor.layer;
+  if (!doc || !layer || doc.layers.length < 2 || !copy(editor)) return;
+  editor.exec(deleteLayer(doc, layer));
+}
+
 export function pasteInternal(editor: Editor) {
   const doc = editor.doc;
   if (!doc || !clipboard) return;
@@ -182,6 +190,7 @@ export function rotateLayer(editor: Editor, turn: Turn) {
     x: layer.x + Math.round((w - h) / 2),
     y: layer.y + Math.round((h - w) / 2),
   };
+  carry(layer, after, (b) => (turn === "cw" ? { ...b, cx: h - b.cy, cy: b.cx, rot: b.rot + Math.PI / 2 } : { ...b, cx: b.cy, cy: w - b.cx, rot: b.rot - Math.PI / 2 }));
   editor.exec(replaceCanvas("Rotate layer", layer, placementOf(layer), after));
 }
 
@@ -195,6 +204,8 @@ export function flipLayer(editor: Editor, axis: Axis) {
     return;
   }
   const after = { canvas: flipCanvas(layer.canvas, axis), mask: layer.mask && flipCanvas(layer.mask, axis), x: layer.x, y: layer.y };
+  const { width: w, height: h } = layer.canvas;
+  carry(layer, after, (b) => (axis === "h" ? { ...b, cx: w - b.cx, w: -b.w, rot: -b.rot } : { ...b, cy: h - b.cy, h: -b.h, rot: -b.rot }));
   editor.exec(replaceCanvas("Flip layer", layer, placementOf(layer), after));
 }
 

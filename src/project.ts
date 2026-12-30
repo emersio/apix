@@ -61,6 +61,7 @@ export async function saveProject(doc: Doc): Promise<Uint8Array> {
       opacity: l.opacity,
       visible: l.visible,
       locked: l.locked,
+      link: l.link,
       blend: l.blend,
       mask: l.mask ? `${base}-mask.png` : null,
       vector: l.vector ? `${base}.json` : null,
@@ -92,6 +93,7 @@ export async function openProject(bytes: Uint8Array, name: string): Promise<Doc>
     layer.opacity = o.opacity;
     layer.visible = o.visible;
     layer.locked = o.locked;
+    layer.link = o.link;
     layer.blend = o.blend;
     if (o.mask) {
       const mask = await decodePng(files.get(o.mask), o.mask);

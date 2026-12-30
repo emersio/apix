@@ -42,8 +42,7 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
     editor.exec(addLayer("Add frame", doc, layer, above));
   }
 
-  async function setImage() {
-    const layer = activeFrame();
+  async function setImage(layer = activeFrame()) {
     const tab = editor.active;
     if (!layer || !tab) return;
     try {
@@ -64,6 +63,7 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
 
   return {
     addCentered,
+    edit: (layer) => void setImage(layer),
     id: "frame",
     label: "Frame",
     key: "n",
@@ -110,7 +110,7 @@ export function frameTool(editor: Editor, pickImage: () => Promise<HTMLCanvasEle
     },
     options() {
       const layer = activeFrame();
-      if (layer) return el("div", { class: "options" }, ...frameControls(layerTarget(editor, layer), setImage));
+      if (layer) return el("div", { class: "options" }, ...frameControls(layerTarget(editor, layer), () => setImage()));
       return el(
         "div",
         { class: "options" },

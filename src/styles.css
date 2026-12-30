@@ -349,6 +349,83 @@ select option {
   color: var(--text);
 }
 
+.options .field > .num {
+  width: 56px;
+  text-align: right;
+  appearance: textfield;
+}
+
+.options .field > .num::-webkit-inner-spin-button {
+  display: none;
+}
+
+.options .acts {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.option-content .acts .icon-btn {
+  width: 34px;
+  padding: 0;
+  border: 0;
+}
+
+.acts .icon-btn .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.option-content .gear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.gear .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.gear .icon + .icon {
+  width: 10px;
+  height: 10px;
+}
+
+.axis {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--field);
+}
+
+.axis > span {
+  padding: 0 0 0 7px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.axis .num {
+  width: 42px;
+  border: 0;
+  background: none;
+  text-align: right;
+  font-size: 12px;
+  appearance: textfield;
+}
+
+.axis .num::-webkit-inner-spin-button {
+  display: none;
+}
+
+.field.size > .icon {
+  width: 12px;
+  height: 12px;
+  opacity: 0.6;
+}
+
 .readout {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -1032,6 +1109,16 @@ body.no-panels #panels {
   padding: 3px 8px;
 }
 
+.panel-actions .link {
+  margin-right: auto;
+}
+
+.linked .icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
 .step {
   display: flex;
   align-items: center;
@@ -1277,6 +1364,18 @@ dialog input[type="number"] {
   color: var(--accent-ink);
 }
 
+.glyphs .seg {
+  display: grid;
+  place-items: center;
+  width: 33px;
+  padding: 0;
+}
+
+.glyphs .seg .icon {
+  width: 17px;
+  height: 17px;
+}
+
 .form-dialog {
   width: 320px;
 }
@@ -1392,6 +1491,18 @@ dialog input[type="number"] {
 
 :is(.popover, dialog) .field:has(> input[type="checkbox"]) {
   justify-content: flex-start;
+}
+
+.tool-settings {
+  min-width: 260px;
+  gap: 12px;
+}
+
+.tool-settings .field:has(> input[type="checkbox"]) {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  color: var(--text);
+  font-size: 13px;
 }
 
 .popover h3 {

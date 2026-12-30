@@ -11,7 +11,8 @@ export function previewSize(width: number, height: number) {
 const STEP_ICONS: [RegExp, string][] = [
   [/select|wand/i, icons.marquee],
   [/mask/i, icons.cutout],
-  [/^(move|free|rotate layer|flip layer)/i, icons.move],
+  [/^(move|resize|rotate|transform|distort|rotate layer|flip layer)$/i, icons.move],
+  [/link layers/i, icons.link],
   [/layer|merge|flatten|paste|blend|add image/i, icons.layers],
   [/text|font|bold|italic|underline|caps|letter|line height/i, icons.text],
   [/shape|corner|star|line|outline|shadow/i, icons.shape],

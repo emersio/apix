@@ -7,7 +7,7 @@ import { icons } from "./icons";
 const TOOLTIP_DELAY = 600;
 
 const HINTS: Record<string, string> = {
-  move: "Drag the active layer into place, or move the pixels inside a selection.",
+  move: "Move, resize and rotate layers, or move the pixels inside a selection.",
   marquee: "Select a rectangle or an ellipse. Edits then stay inside it.",
   lasso: "Draw around an area to select it, freehand or point by point.",
   wand: "Select neighboring pixels of a similar color with one click.",

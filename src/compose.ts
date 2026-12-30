@@ -2,6 +2,8 @@ import { context, createCanvas, type Doc, type Layer } from "./doc";
 
 export interface Preview {
   layerId: number;
+  also?: number[];
+  hidesSelection?: boolean;
   space: "layer" | "doc";
   draw(ctx: CanvasRenderingContext2D, layer: Layer): void;
   mask?: HTMLCanvasElement;

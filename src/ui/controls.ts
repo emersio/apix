@@ -96,6 +96,17 @@ export function segmented<T extends string>(options: [T, string][], get: () => T
   return el("div", { class: "segmented" }, ...buttons);
 }
 
+export function iconSegmented<T extends string>(options: [T, string, string][], get: () => T, set: (v: T) => void) {
+  const group = segmented(options.map(([value]) => [value, ""] as [T, string]), get, set);
+  options.forEach(([, label, svg], i) => {
+    const b = group.children[i] as HTMLButtonElement;
+    b.title = b.ariaLabel = label;
+    b.append(icon(svg));
+  });
+  group.classList.add("glyphs");
+  return group;
+}
+
 export function checkbox(label: string, get: () => boolean, set: (v: boolean) => void) {
   const input = el("input", { type: "checkbox", checked: get() });
   input.addEventListener("change", () => set(input.checked));
