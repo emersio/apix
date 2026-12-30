@@ -9,6 +9,8 @@ export function falloff(d: number, r: number, hardness: number) {
   return (1 - u * u) * (1 - u * u);
 }
 
+export const SOLID_CORE = 0.5;
+
 function solveLaplace(channels: Float32Array[], unknown: Uint8Array, w: number, h: number, b: Rect) {
   const n = Math.max(b.w, b.h);
   const omega = 2 / (1 + Math.PI / Math.max(n, 2));
@@ -156,8 +158,8 @@ function fieldAt(f: Field & { ox?: number; oy?: number }, x: number, y: number):
 export function liquifyDab(f: Field, method: LiquifyMethod, cx: number, cy: number, r: number, strength: number, mx: number, my: number): Rect {
   const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
   const x1 = Math.min(f.w, Math.ceil(cx + r)), y1 = Math.min(f.h, Math.ceil(cy + r));
-  const reach = Math.ceil(Math.hypot(mx, my) * strength) + 2;
-  const old = method === "push" ? subField(f, { x: x0 - reach, y: y0 - reach, w: x1 - x0 + reach * 2, h: y1 - y0 + reach * 2 }) : f;
+  const reach = Math.ceil((method === "push" ? Math.hypot(mx, my) : r * 0.12) * strength) + 2;
+  const old = method === "restore" ? f : subField(f, { x: x0 - reach, y: y0 - reach, w: x1 - x0 + reach * 2, h: y1 - y0 + reach * 2 });
   const turn = 0.12 * (method === "twirl-left" ? -1 : 1);
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
@@ -166,22 +168,27 @@ export function liquifyDab(f: Field, method: LiquifyMethod, cx: number, cy: numb
       if (d2 >= 1) continue;
       const wgt = (1 - d2) * (1 - d2) * strength;
       const i = y * f.w + x;
-      if (method === "push") {
-        const [sx, sy] = fieldAt(old, x - wgt * mx, y - wgt * my);
-        f.dx[i] = sx - wgt * mx;
-        f.dy[i] = sy - wgt * my;
-      } else if (method === "grow" || method === "shrink") {
-        const k = 0.08 * wgt * (method === "grow" ? -1 : 1);
-        f.dx[i] += k * px;
-        f.dy[i] += k * py;
-      } else if (method === "restore") {
+      if (method === "restore") {
         f.dx[i] *= 1 - 0.3 * wgt;
         f.dy[i] *= 1 - 0.3 * wgt;
+        continue;
+      }
+      let ox: number, oy: number;
+      if (method === "push") {
+        ox = -wgt * mx;
+        oy = -wgt * my;
+      } else if (method === "grow" || method === "shrink") {
+        const k = 0.08 * wgt * (method === "grow" ? -1 : 1);
+        ox = k * px;
+        oy = k * py;
       } else {
         const a = turn * wgt;
-        f.dx[i] += px * Math.cos(a) - py * Math.sin(a) - px;
-        f.dy[i] += px * Math.sin(a) + py * Math.cos(a) - py;
+        ox = px * Math.cos(a) - py * Math.sin(a) - px;
+        oy = px * Math.sin(a) + py * Math.cos(a) - py;
       }
+      const [sx, sy] = fieldAt(old, x + ox, y + oy);
+      f.dx[i] = sx + ox;
+      f.dy[i] = sy + oy;
     }
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };

@@ -8,6 +8,8 @@ import { el, slider } from "../ui/controls";
 import { brushCursor } from "./cursor";
 import type { Tool, ToolEvent } from "./tool";
 
+const REPEAT_MS = 30;
+
 export interface DabStroke {
   layer: Layer;
   w: number;
@@ -31,6 +33,7 @@ export interface DabSpec {
   strength: number;
   spacing?: number;
   hardness?: () => number;
+  continuous?: () => boolean;
   options?: () => HTMLElement[];
   start?(s: DabStroke, e: ToolEvent): boolean;
   dab(s: DabStroke, x: number, y: number): Rect | null | void;
@@ -87,6 +90,7 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
   const settings = { size: spec.size, strength: spec.strength };
   let stroke: DabStroke | null = null;
   let preview: HTMLCanvasElement | null = null;
+  let repeat: ReturnType<typeof setTimeout> | undefined;
   let sizeControl: ReturnType<typeof slider> | null = null;
 
   function flush(r: Rect) {
@@ -103,6 +107,8 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
     const r = spec.dab(stroke, x, y) ?? { x: Math.floor(x - stroke.radius), y: Math.floor(y - stroke.radius), w: Math.ceil(stroke.radius * 2) + 2, h: Math.ceil(stroke.radius * 2) + 2 };
     flush(r);
     stroke.last = { x, y };
+    clearTimeout(repeat);
+    if (spec.continuous?.()) repeat = setTimeout(stamp, REPEAT_MS, x, y);
   }
 
   return {
@@ -162,6 +168,7 @@ export function dabTool(editor: Editor, spec: DabSpec): Tool & { stroke: () => D
     up() {
       const s = stroke;
       if (!s) return;
+      clearTimeout(repeat);
       const extra = spec.finish?.(s);
       stroke = null;
       editor.preview = null;

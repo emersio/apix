@@ -73,6 +73,19 @@ describe("liquify", () => {
     expect(at).toBeGreaterThan(8);
   });
 
+  it("never turns the image inside out, however long grow is held", () => {
+    const f = newField(41, 41);
+    for (let i = 0; i < 100; i++) liquifyDab(f, "grow", 20.5, 20.5, 18, 1, 0, 0);
+    for (let x = 0; x < 40; x++) expect(x + 1 + f.dx[20 * 41 + x + 1]).toBeGreaterThanOrEqual(x + f.dx[20 * 41 + x] - 1e-3);
+  });
+
+  it("only turns the image when twirl is held, keeping its distance from the center", () => {
+    const f = newField(41, 41);
+    for (let i = 0; i < 20; i++) liquifyDab(f, "twirl-right", 20.5, 20.5, 18, 1, 0, 0);
+    const i = 20 * 41 + 26;
+    expect(Math.hypot(6 + f.dx[i], f.dy[i])).toBeCloseTo(6, 0);
+  });
+
   it("restores toward the original", () => {
     const f = newField(9, 9);
     liquifyDab(f, "grow", 4, 4, 4, 1, 0, 0);
