@@ -57,6 +57,7 @@ export function startLayerDrag(editor: Editor, layer: Layer, thumb: HTMLCanvasEl
       const r = target.getBoundingClientRect();
       const p = toDoc(editor.view, ev.clientX - r.left, ev.clientY - r.top);
       const copy = cloneLayer(layer);
+      copy.locked = false;
       copy.x = Math.round(p.x - copy.canvas.width / 2);
       copy.y = Math.round(p.y - copy.canvas.height / 2);
       const doc = tab.doc;

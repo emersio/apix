@@ -5,6 +5,8 @@ import { chooseAction, sizeAfterKey } from "../src/keys";
 import { adjustments } from "../src/ops/adjustments";
 import { filters } from "../src/ops/filters";
 import { modeAt } from "../src/tools/select";
+import { icons } from "../src/ui/icons";
+import { previewSize, stepIcon } from "../src/ui/panelMath";
 import { ACCENTS, SHADES } from "../src/ui/theme";
 import { scrollThumb } from "../src/view";
 
@@ -51,10 +53,10 @@ describe("menus", () => {
     expect(labels(menu("Adjustment")).slice(0, 5)).toEqual(["Auto adjust", "Auto pop..", "Auto B&W..", "-", "Brightness and contrast.."]);
   });
 
-  it("keeps every menu action reachable", () => {
+  it("keeps every action in the menus, apart from the add menu and one shortcut", () => {
     const inMenus = new Set(menus.flatMap(entriesOf).map((a) => a.label));
     const missing = all.map((a) => a.label).filter((label) => !inMenus.has(label));
-    expect(missing).toEqual(["Selection to new layer"]);
+    expect(missing).toEqual(["Selection to new layer", "Text", "Shape", "Frame", "Image"]);
   });
 });
 
@@ -88,6 +90,23 @@ describe("shortcuts", () => {
     const e = (held: object) => ({ x: 0, y: 0, sx: 0, sy: 0, alt: false, shift: false, ctrl: false, ...held });
     expect([modeAt(e({}), "new"), modeAt(e({ shift: true }), "new"), modeAt(e({ ctrl: true }), "new"), modeAt(e({ alt: true }), "new"), modeAt(e({ shift: true, alt: true }), "new")]).toEqual([
       "new", "add", "subtract", "subtract", "intersect",
+    ]);
+  });
+});
+
+describe("history icons", () => {
+  it("shows the tool or kind of change behind each step", () => {
+    const toolIcons = { Heal: "heal!" };
+    expect(["Heal", "Open", "Layer opacity", "Select all", "Add text", "Curves", "Gaussian blur", "Move", "Crop", "Something else"].map((l) => stepIcon(l, toolIcons, ["Curves"], ["Gaussian blur"]))).toEqual([
+      "heal!", icons.document, icons.layers, icons.marquee, icons.text, icons.toning, icons.wand, icons.move, icons.crop, icons.document,
+    ]);
+  });
+});
+
+describe("navigate preview", () => {
+  it("fits the image shape without exceeding the panel", () => {
+    expect([previewSize(1920, 1080), previewSize(640, 480), previewSize(100, 400), previewSize(4000, 10)]).toEqual([
+      { w: 142, h: 80 }, { w: 141, h: 106 }, { w: 27, h: 106 }, { w: 142, h: 1 },
     ]);
   });
 });

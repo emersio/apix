@@ -31,7 +31,7 @@ export function choice<T extends string>(label: string, options: [T, string][], 
     sel.blur();
     set(sel.value as T);
   });
-  return el("label", { class: "field" }, label, sel);
+  return el("label", { class: "field" }, el("span", { class: "field-label" }, label), sel);
 }
 
 function feathered(mask: Uint8Array, w: number, h: number, radius: number) {

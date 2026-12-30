@@ -61,7 +61,7 @@ export function mergeDown(editor: Editor) {
   }
   const comp = compositeLayers([baked(lower), upper])!;
   const merged = newLayer(lower.name, comp.canvas, comp.x, comp.y);
-  Object.assign(merged, { opacity: lower.opacity, blend: lower.blend });
+  Object.assign(merged, { opacity: lower.opacity, blend: lower.blend, locked: lower.locked });
   const after = doc.layers.filter((l) => l !== upper).map((l) => (l === lower ? merged : l));
   editor.maskTarget = false;
   editor.exec(swapLayers("Merge down", doc, after, merged.id));

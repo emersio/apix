@@ -1,17 +1,21 @@
 import type { Actions } from "../actions";
 import { setLayerProp } from "../commands";
 import { drawLayer } from "../compose";
-import { BLEND_MODES, type Blend, type Layer } from "../doc";
+import type { Layer } from "../doc";
 import type { Editor } from "../editor";
+import { adjustments, filters } from "../ops/registry";
 import { kindName } from "../vector";
 import { MAX_ZOOM, MIN_ZOOM, nextZoom, zoomAt } from "../view";
-import { el, icon, twoTone } from "./controls";
+import { el, icon } from "./controls";
 import { icons } from "./icons";
 import { startLayerDrag } from "./layerDrag";
+import { mountLayerFlyout } from "./layerFlyout";
+import { previewSize, stepIcon } from "./panelMath";
+import { popupMenu } from "./popupMenu";
 import { checkerPattern } from "./theme";
 
-const THUMB_W = 44;
-const THUMB_H = 32;
+const THUMB_W = 34;
+const THUMB_H = 26;
 
 function thumbnail(source: HTMLCanvasElement, kind: "pixels" | "mask", targeted: boolean) {
   const dpr = window.devicePixelRatio;
@@ -46,46 +50,23 @@ function actionButton(a: { label: string; run: () => void; enabled: () => boolea
 
 export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Actions) {
   const list = el("ul", { class: "layer-list" });
-  const opacity = el("input", { type: "range", min: "0", max: "100" });
-  const opacityValue = el("span", { class: "readout" });
-  let opacityFrom: number | null = null;
+  const settings = el("button", { type: "button", class: "icon-btn panel-more", title: "Layer settings" }, icon(icons.dots));
+  root.querySelector("header")!.prepend(settings);
 
-  opacity.addEventListener("input", () => {
-    const layer = editor.layer;
-    if (!layer) return;
-    if (opacityFrom === null) opacityFrom = layer.opacity;
-    layer.opacity = +opacity.value / 100;
-    opacityValue.textContent = `${opacity.value}%`;
-    editor.requestRender();
+  const add = el("button", { type: "button", class: "icon-btn", title: "Add layer" }, icon(icons.plus));
+  add.addEventListener("click", () => {
+    const r = add.getBoundingClientRect();
+    const items = [actions.addText, actions.addShape, actions.addFrame, actions.addImage, { ...actions.newLayer, label: "Empty" }];
+    popupMenu(r.left, r.bottom + 4, items);
   });
-  opacity.addEventListener("change", () => {
-    const layer = editor.layer;
-    if (!layer || opacityFrom === null) return;
-    if (opacityFrom !== layer.opacity) editor.record(setLayerProp("Layer opacity", layer, "opacity", opacityFrom, layer.opacity));
-    opacityFrom = null;
-  });
-
   const buttons = [
-    actionButton(actions.newLayer, icons.plus),
-    actionButton(actions.layerUp, icons.up),
-    actionButton(actions.layerDown, icons.down),
+    { b: add, sync: () => (add.disabled = !actions.newLayer.enabled()) },
+    actionButton(actions.duplicate, icons.duplicate),
     actionButton(actions.deleteLayer, icons.trash),
   ];
 
-  const blend = el("select");
-  for (const [value, label] of BLEND_MODES) blend.append(el("option", { value }, label));
-  blend.addEventListener("change", () => {
-    blend.blur();
-    const layer = editor.layer;
-    if (layer && blend.value !== layer.blend) editor.exec(setLayerProp("Blend mode", layer, "blend", layer.blend, blend.value as Blend));
-  });
-
-  root.append(
-    el("label", { class: "field" }, "Blend", blend),
-    el("label", { class: "field" }, "Opacity", opacity, opacityValue),
-    list,
-    el("footer", { class: "panel-actions" }, ...buttons.map((x) => x.b)),
-  );
+  root.append(list, el("footer", { class: "panel-actions" }, ...buttons.map((x) => x.b)));
+  mountLayerFlyout(editor, actions, settings);
 
   list.addEventListener("dblclick", (e) => {
     const name = (e.target as HTMLElement).closest(".layer")?.querySelector<HTMLElement>(".layer-name");
@@ -118,13 +99,6 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
   editor.onChange(() => {
     const doc = editor.doc;
     buttons.forEach((x) => x.sync());
-    const layer = editor.layer;
-    opacity.disabled = blend.disabled = !layer;
-    if (layer) blend.value = layer.blend;
-    if (layer && opacityFrom === null) {
-      opacity.value = String(Math.round(layer.opacity * 100));
-      opacityValue.textContent = `${opacity.value}%`;
-    }
     if (!doc) {
       list.replaceChildren();
       return;
@@ -136,6 +110,11 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
           e.stopPropagation();
           editor.exec(setLayerProp(l.visible ? "Hide layer" : "Show layer", l, "visible", l.visible, !l.visible));
         });
+        const lock = el("button", { type: "button", class: "icon-btn lock", title: "Unlock layer", hidden: !l.locked }, icon(icons.lock));
+        lock.addEventListener("click", (e) => {
+          e.stopPropagation();
+          editor.exec(setLayerProp("Unlock layer", l, "locked", true, false));
+        });
         const name = el("span", { class: "layer-name" }, l.name);
         const kind = kindName(l);
         const label = el("span", { class: "layer-label" }, name, el("span", { class: "layer-kind" }, kind[0].toUpperCase() + kind.slice(1)));
@@ -143,11 +122,11 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
         const onMask = active && editor.editingMask;
         const thumbs = [thumbnail(l.canvas, "pixels", active && !onMask && !!l.mask)];
         if (l.mask) thumbs.push(thumbnail(l.mask, "mask", onMask));
-        const row = el("li", { class: active ? "layer active" : "layer" }, eye, ...thumbs, label);
+        const row = el("li", { class: `layer${active ? " active" : ""}${l.visible ? "" : " off"}` }, ...thumbs, label, lock, eye);
         row.dataset.id = String(l.id);
         row.addEventListener("pointerdown", (e) => {
           const t = e.target as HTMLElement;
-          if (t.closest(".eye, .rename")) return;
+          if (t.closest(".eye, .lock, .rename")) return;
           if (e.button === 0) startLayerDrag(editor, l, thumbs[0], e);
           const maskTarget = t.classList.contains("mask") || (doc.activeId === l.id && !t.classList.contains("pixels") && editor.maskTarget);
           if (doc.activeId === l.id && maskTarget === editor.maskTarget) return;
@@ -164,6 +143,8 @@ export function mountLayersPanel(root: HTMLElement, editor: Editor, actions: Act
 export function mountHistoryPanel(root: HTMLElement, editor: Editor) {
   const list = el("ol", { class: "history-list" });
   root.append(list);
+  const tools = Object.fromEntries(editor.tools.map((t) => [t.label, t.icon]));
+  const [adjusts, effects] = [adjustments, filters].map((ops) => ops.map((o) => o.label));
   editor.onChange(() => {
     if (!editor.doc) {
       list.replaceChildren();
@@ -173,7 +154,7 @@ export function mountHistoryPanel(root: HTMLElement, editor: Editor) {
     list.replaceChildren(
       ...h.labels.map((label, i) => {
         const cls = i === h.position ? "step current" : i > h.position ? "step undone" : "step";
-        const li = el("li", { class: cls }, label);
+        const li = el("li", { class: cls }, el("span", {}, label), icon(stepIcon(label, tools, adjusts, effects)));
         li.addEventListener("click", () => h.jumpTo(i));
         return li;
       }),
@@ -182,26 +163,21 @@ export function mountHistoryPanel(root: HTMLElement, editor: Editor) {
   });
 }
 
-const NAV_W = 142;
-const NAV_H = 81;
-
 const zoomToSlider = (z: number) => (100 * Math.log(z / MIN_ZOOM)) / Math.log(MAX_ZOOM / MIN_ZOOM);
 const sliderToZoom = (t: number) => MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, t / 100);
 
 export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
   const dpr = window.devicePixelRatio;
-  const thumb = el("canvas", { class: "nav-thumb", width: NAV_W * dpr, height: NAV_H * dpr });
-  thumb.style.width = `${NAV_W}px`;
-  thumb.style.height = `${NAV_H}px`;
+  const thumb = el("canvas", { class: "nav-thumb", width: 1, height: 1 });
   const ctx = thumb.getContext("2d") as CanvasRenderingContext2D;
-  const image = el("canvas", { width: NAV_W * dpr, height: NAV_H * dpr });
+  const image = el("canvas", { width: 1, height: 1 });
   const readout = (label: string) => {
     const value = el("span");
-    return { el: el("span", { class: "nav-value" }, el("span", { class: "nav-label" }, label), value), value };
+    return { el: el("span", { class: "nav-value" }, el("span", { class: "nav-label" }, `${label}:`), value), value };
   };
   const [px, py, dw, dh] = ["X", "Y", "W", "H"].map(readout);
   const range = el("input", { type: "range", min: "0", max: "100", step: "0.1" });
-  const field = el("input", { type: "number", min: String(MIN_ZOOM * 100), max: String(MAX_ZOOM * 100), class: "num" });
+  const field = el("input", { type: "text", class: "num", inputMode: "decimal", ariaLabel: "Zoom" });
   const zoomCentered = (zoom: number) => editor.setView(zoomAt(editor.view, zoom, editor.viewport.w / 2, editor.viewport.h / 2));
   const step = (dir: 1 | -1, label: string) => {
     const b = el("button", { type: "button", class: "icon-btn", title: label }, dir > 0 ? "+" : "−");
@@ -210,8 +186,10 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
   };
   range.addEventListener("input", () => zoomCentered(sliderToZoom(+range.value)));
   field.addEventListener("change", () => {
-    if (+field.value > 0) zoomCentered(+field.value / 100);
+    const percent = parseFloat(field.value);
     field.blur();
+    if (percent > 0) zoomCentered(percent / 100);
+    else editor.requestRender();
   });
 
   let place = { s: 1, x: 0, y: 0 };
@@ -234,7 +212,7 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
 
   root.append(
     el("div", { class: "nav-body" }, thumb, el("div", { class: "nav-readouts" }, px.el, py.el, dw.el, dh.el)),
-    el("div", { class: "nav-zoom" }, step(-1, "Zoom out"), range, step(1, "Zoom in"), field, "%"),
+    el("div", { class: "nav-zoom" }, step(-1, "Zoom out"), range, step(1, "Zoom in"), field),
   );
 
   editor.onChange(() => {
@@ -242,6 +220,13 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
     const ic = image.getContext("2d") as CanvasRenderingContext2D;
     ic.clearRect(0, 0, image.width, image.height);
     if (!doc) return;
+    const { w, h } = previewSize(doc.width, doc.height);
+    if (thumb.style.width !== `${w}px` || thumb.style.height !== `${h}px`) {
+      image.width = thumb.width = Math.round(w * dpr);
+      image.height = thumb.height = Math.round(h * dpr);
+      thumb.style.width = `${w}px`;
+      thumb.style.height = `${h}px`;
+    }
     const s = Math.min(image.width / doc.width, image.height / doc.height);
     place = { s, x: Math.round((image.width - doc.width * s) / 2), y: Math.round((image.height - doc.height * s) / 2) };
     ic.fillStyle = checkerPattern(ic, 4 * dpr);
@@ -273,14 +258,18 @@ export function mountNavigatorPanel(root: HTMLElement, editor: Editor) {
     const { zoom, panX, panY } = editor.view;
     const x = place.x + (-panX / zoom) * place.s;
     const y = place.y + (-panY / zoom) * place.s;
-    ctx.lineWidth = Math.max(1, dpr);
-    twoTone(ctx, () => ctx.strokeRect(x, y, (editor.viewport.w / zoom) * place.s, (editor.viewport.h / zoom) * place.s));
+    const [left, top] = [Math.max(0, x), Math.max(0, y)];
+    const right = Math.min(thumb.width, x + (editor.viewport.w / zoom) * place.s);
+    const bottom = Math.min(thumb.height, y + (editor.viewport.h / zoom) * place.s);
+    ctx.lineWidth = dpr;
+    ctx.strokeStyle = "#ff4d1a";
+    if (right > left && bottom > top) ctx.strokeRect(left + dpr / 2, top + dpr / 2, right - left - dpr, bottom - top - dpr);
     const p = editor.pointer;
     px.value.textContent = p ? String(Math.floor(p.x)) : "";
     py.value.textContent = p ? String(Math.floor(p.y)) : "";
     dw.value.textContent = String(doc.width);
     dh.value.textContent = String(doc.height);
     if (document.activeElement !== range) range.value = String(zoomToSlider(zoom));
-    if (document.activeElement !== field) field.value = String(Math.round(zoom * 1000) / 10);
+    if (document.activeElement !== field) field.value = `${Math.round(zoom * 1000) / 10}%`;
   });
 }

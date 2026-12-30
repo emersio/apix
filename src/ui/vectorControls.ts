@@ -35,7 +35,7 @@ const now = <V extends Vector>(t: Target<V>, label: string, change: (v: V) => V)
   t.commit(label);
 };
 
-const field = (label: string, control: HTMLElement) => el("label", { class: "field" }, label, control);
+const field = (label: string, control: HTMLElement) => el("label", { class: "field" }, el("span", { class: "field-label" }, label), control);
 
 function select<T extends string>(options: [T, string][], get: () => T, set: (v: T) => void) {
   const s = el("select");

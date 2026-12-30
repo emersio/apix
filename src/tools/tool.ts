@@ -24,5 +24,6 @@ export interface Tool {
   activate?(): void;
   deactivate?(): void;
   reset?(): void;
+  addCentered?(): void;
   keydown?(e: KeyboardEvent): boolean;
 }

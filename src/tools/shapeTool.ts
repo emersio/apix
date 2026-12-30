@@ -3,7 +3,7 @@ import { context, createCanvas, newLayer, type Layer } from "../doc";
 import { paintStep } from "../edit";
 import type { Editor } from "../editor";
 import { cropMask, maskCanvas } from "../selection";
-import { el, segmented, twoTone } from "../ui/controls";
+import { button, el, segmented, twoTone } from "../ui/controls";
 import { icons } from "../ui/icons";
 import { defaultsTarget, layerTarget, shapeControls } from "../ui/vectorControls";
 import { defaultStyles, renderVector, type ShapeContent, type ShapeType, type Vector } from "../vector";
@@ -59,6 +59,24 @@ export function shapeTool(editor: Editor): Tool {
     return { canvas, x: Math.round(cx - canvas.width / 2), y: Math.round(cy - canvas.height / 2) };
   }
 
+  function addShape(v: ShapeVector, cx: number, cy: number) {
+    const doc = editor.doc!;
+    const p = place(v, cx, cy);
+    const layer = newLayer(TYPES.find(([t]) => t === v.type)![1], p.canvas, p.x, p.y);
+    layer.vector = v;
+    const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
+    editor.exec(addLayer("Add shape", doc, layer, above));
+  }
+
+  function addCentered() {
+    const doc = editor.doc;
+    if (!doc) return;
+    o.mode = "design";
+    const size = Math.round(Math.min(doc.width, doc.height) * 0.5);
+    const v = defaults.value;
+    addShape({ ...v, w: size, h: v.type === "line" ? v.h : size }, doc.width / 2, doc.height / 2);
+  }
+
   function drawInto(layer: Layer, v: ShapeVector, cx: number, cy: number) {
     const doc = editor.doc!;
     const p = place(v, cx, cy);
@@ -82,6 +100,7 @@ export function shapeTool(editor: Editor): Tool {
   }
 
   return {
+    addCentered,
     id: "shape",
     label: "Shape",
     key: "u",
@@ -114,11 +133,7 @@ export function shapeTool(editor: Editor): Tool {
         if (layer) drawInto(layer, v, g.cx, g.cy);
         return;
       }
-      const p = place(v, g.cx, g.cy);
-      const layer = newLayer(TYPES.find(([t]) => t === type)![1], p.canvas, p.x, p.y);
-      layer.vector = v;
-      const above = doc.layers.findIndex((l) => l.id === doc.activeId) + 1;
-      editor.exec(addLayer("Add shape", doc, layer, above));
+      addShape(v, g.cx, g.cy);
     },
 
     overlay(ctx) {
@@ -158,11 +173,12 @@ export function shapeTool(editor: Editor): Tool {
       return el(
         "div",
         { class: "options" },
-        el("span", { class: "field" }, "Mode", segmented([["design", "Design"], ["draw", "Draw"]], () => o.mode, (m) => {
+        button("Add shape", addCentered),
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Mode"), segmented([["design", "Design"], ["draw", "Draw"]], () => o.mode, (m) => {
           o.mode = m;
           editor.changed();
         })),
-        el("span", { class: "field" }, "Type", segmented(TYPES, () => (layer?.vector as ShapeVector | undefined)?.type ?? defaults.value.type, setType)),
+        el("span", { class: "field" }, el("span", { class: "field-label" }, "Type"), segmented(TYPES, () => (layer?.vector as ShapeVector | undefined)?.type ?? defaults.value.type, setType)),
         ...(layer ? shapeControls(layerTarget(editor, layer)) : shapeControls(defaultsTarget(defaults))),
       );
     },

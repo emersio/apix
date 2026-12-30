@@ -42,7 +42,33 @@ export function slider(label: string, min: number, max: number, get: () => numbe
     commit?.();
   });
   range.addEventListener("change", () => commit?.());
-  const wrap = el("label", { class: "field" }, el("span", { class: "field-label" }, label), range, num, el("span", { class: "unit" }, unit));
+  const drop = el("button", { type: "button", class: "slider-drop", title: `${label} slider` });
+  const pop = el("span", { class: "slider-pop" }, range);
+  const wrap = el(
+    "label",
+    { class: "field slider-field" },
+    el("span", { class: "field-label" }, label),
+    el("span", { class: "slider-value" }, num, el("span", { class: "unit" }, unit), drop),
+    pop,
+  );
+  const outside = (e: PointerEvent) => {
+    if (!wrap.contains(e.target as Node)) shut();
+  };
+  const shut = () => {
+    range.blur();
+    wrap.classList.remove("open");
+    document.removeEventListener("pointerdown", outside, true);
+  };
+  drop.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (wrap.classList.contains("open")) return shut();
+    wrap.classList.add("open");
+    const r = drop.parentElement!.getBoundingClientRect();
+    pop.style.left = `${Math.max(4, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 4))}px`;
+    pop.style.top = `${r.bottom + 6}px`;
+    document.addEventListener("pointerdown", outside, true);
+    range.focus();
+  });
   return { el: wrap, sync: () => (range.value = num.value = String(get())) };
 }
 
@@ -106,7 +132,7 @@ export function colorField(label: string, get: () => string, live: (v: string) =
   const input = el("input", { type: "color", value: get() });
   input.addEventListener("input", () => live(input.value));
   input.addEventListener("change", commit);
-  return el("label", { class: "field" }, label, input);
+  return el("label", { class: "field" }, el("span", { class: "field-label" }, label), input);
 }
 
 export function twoTone(ctx: CanvasRenderingContext2D, stroke: () => void) {

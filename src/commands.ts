@@ -55,7 +55,7 @@ export function reorderLayer(doc: Doc, layer: Layer, to: number): Command {
   return { label: to > from ? "Move layer up" : "Move layer down", redo: () => place(to), undo: () => place(from) };
 }
 
-export function setLayerProp<K extends "opacity" | "visible" | "name" | "blend">(
+export function setLayerProp<K extends "opacity" | "visible" | "locked" | "name" | "blend">(
   label: string,
   layer: Layer,
   key: K,

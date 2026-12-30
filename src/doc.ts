@@ -5,7 +5,7 @@ import type { Vector } from "./vector";
 export type Blend = GlobalCompositeOperation;
 
 export const BLEND_MODES: [Blend, string][] = [
-  ["source-over", "Normal"],
+  ["source-over", "None"],
   ["multiply", "Multiply"],
   ["screen", "Screen"],
   ["overlay", "Overlay"],
@@ -32,6 +32,7 @@ export interface Layer {
   y: number;
   opacity: number;
   visible: boolean;
+  locked: boolean;
   blend: Blend;
   vector: Vector | null;
 }
@@ -73,7 +74,7 @@ export function context(canvas: HTMLCanvasElement) {
 }
 
 export function newLayer(name: string, canvas: HTMLCanvasElement, x = 0, y = 0): Layer {
-  return { id: nextLayerId++, name, canvas, mask: null, x, y, opacity: 1, visible: true, blend: "source-over", vector: null };
+  return { id: nextLayerId++, name, canvas, mask: null, x, y, opacity: 1, visible: true, locked: false, blend: "source-over", vector: null };
 }
 
 export function cloneCanvas(source: HTMLCanvasElement) {

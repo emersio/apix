@@ -10,6 +10,7 @@ export interface OraLayer {
   y: number;
   opacity: number;
   visible: boolean;
+  locked: boolean;
   blend: Blend;
   mask: string | null;
   vector: string | null;
@@ -51,6 +52,7 @@ const common = (l: OraLayer) => ({
   opacity: +l.opacity.toFixed(4),
   visibility: l.visible ? "visible" : "hidden",
   "composite-op": compositeOp(l.blend),
+  "apix:locked": l.locked ? "true" : null,
 });
 
 export function stackXml(image: OraImage) {
@@ -119,6 +121,7 @@ export function parseStack(xml: string): OraImage {
       y: Math.round(num(n.attrs.y, 0)),
       opacity: Math.min(1, Math.max(0, num(style.attrs.opacity, 1) * opacity)),
       visible: style.attrs.visibility !== "hidden" && visible,
+      locked: style.attrs["apix:locked"] === "true",
       blend: blendOf(style.attrs["composite-op"]),
       mask,
       vector: n.attrs["apix:vector"] ?? null,

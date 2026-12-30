@@ -16,7 +16,7 @@ import { choice } from "./select";
 import { dabTool, eachInDab, regionCopy, sliceRect, type DabStroke } from "./dab";
 import type { Tool } from "./tool";
 
-const label = (text: string, control: HTMLElement) => el("span", { class: "field" }, text, control);
+const label = (text: string, control: HTMLElement) => el("span", { class: "field" }, el("span", { class: "field-label" }, text), control);
 
 export function dodgeBurnTool(editor: Editor): Tool {
   const o = { mode: "lighten" as "lighten" | "darken", range: "midtones" as "shadows" | "midtones" | "highlights" };
