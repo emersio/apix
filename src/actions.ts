@@ -2,7 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { addLayer, deleteLayer, reorderLayer } from "./commands";
 import { context, createCanvas, newLayer } from "./doc";
 import type { Editor } from "./editor";
-import { clear, copy, cut, fill, flipLayer, hasFreshClip, pasteInternal, rotateLayer, stroke } from "./edit";
+import { clear, copy, cut, fill, flipLayer, hasFreshClip, pasteInternal, rotateLayer, selectionToLayer, stroke } from "./edit";
 import { canvasSize, changeBackground, cropToSelection, flipImage, resizeImage, rotateImage, trim } from "./image";
 import { canMergeDown, duplicate, flattenImage, mergeDown, mergeVisible } from "./layers";
 import { addMask, applyMask, extractMask, invertLayerMask, maskToSelection, removeMask, selectionToMask } from "./masks";
@@ -21,13 +21,18 @@ import type { Dock } from "./ui/dock";
 
 export interface Action {
   label: string;
-  keys?: string;
+  keys?: string[];
+  opens?: boolean;
   native?: boolean;
   run: () => void;
   enabled: () => boolean;
 }
 
-export type Menu = { label: string; items: (Action | "-")[] };
+export type Menu = { label: string; items: (Action | Menu | "-")[] };
+
+export const isMenu = (item: Action | Menu): item is Menu => "items" in item;
+export const menuLabel = (item: Action | Menu) => (!isMenu(item) && item.opens ? `${item.label}..` : item.label);
+export const entriesOf = (menu: Menu): Action[] => menu.items.flatMap((i) => (i === "-" ? [] : isMenu(i) ? entriesOf(i) : [i]));
 
 export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => void, startTransform: (mode: "free" | "distort") => void) {
   const always = () => true;
@@ -55,24 +60,27 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
   };
 
   return {
-    newDoc: { label: "New…", keys: "Ctrl+N", run: showNewDialog, enabled: always },
-    open: { label: "Open…", keys: "Ctrl+O", run: () => guard(openImage(editor, false)), enabled: always },
-    openLayer: { label: "Open as layer…", keys: "Ctrl+Shift+O", run: () => guard(openImage(editor, true)), enabled: hasDoc },
-    openUrl: { label: "Open image URL…", run: () => guard(openUrl(editor, false)), enabled: always },
-    layerFromUrl: { label: "Add URL as layer…", run: () => guard(openUrl(editor, true)), enabled: hasDoc },
-    save: { label: "Save…", keys: "Ctrl+S", run: () => guard(saveDocument(editor)), enabled: hasDoc },
-    print: { label: "Print…", keys: "Ctrl+P", run: () => guard(printImage(editor)), enabled: hasDoc },
-    exportImage: { label: "Quick export image as PNG…", run: () => guard(quickExportImage(editor)), enabled: hasDoc },
-    exportLayer: { label: "Quick export layer as PNG…", run: () => guard(quickExportLayer(editor)), enabled: hasLayer },
-    close: { label: "Close", keys: isMac ? "Ctrl+W" : "Ctrl+Q", run: () => guard(closeTabs(editor, editor.active ? [editor.active] : [])), enabled: hasDoc },
+    newDoc: { label: "New image", opens: true, keys: ["Ctrl+E", "Ctrl+N"], run: showNewDialog, enabled: always },
+    open: { label: "Open image", opens: true, keys: ["Ctrl+O"], run: () => guard(openImage(editor, false)), enabled: always },
+    openLayer: { label: "Add image as layer", opens: true, keys: ["Ctrl+Shift+O"], run: () => guard(openImage(editor, true)), enabled: hasDoc },
+    openUrl: { label: "Open image URL", opens: true, run: () => guard(openUrl(editor, false)), enabled: always },
+    layerFromUrl: { label: "Add URL as layer", opens: true, run: () => guard(openUrl(editor, true)), enabled: hasDoc },
+    save: { label: "Save", opens: true, keys: ["Ctrl+S"], run: () => guard(saveDocument(editor)), enabled: hasDoc },
+    print: { label: "Print", opens: true, keys: ["Ctrl+P"], run: () => guard(printImage(editor)), enabled: hasDoc },
+    exportImage: { label: "Quick export image as PNG", opens: true, run: () => guard(quickExportImage(editor)), enabled: hasDoc },
+    exportLayer: { label: "Quick export layer as PNG", opens: true, run: () => guard(quickExportLayer(editor)), enabled: hasLayer },
+    close: { label: "Close", keys: isMac ? ["Ctrl+W"] : ["Ctrl+Q", "Ctrl+W"], run: () => guard(closeTabs(editor, editor.active ? [editor.active] : [])), enabled: hasDoc },
     closeAll: { label: "Close all", run: () => guard(closeTabs(editor, [...editor.tabs])), enabled: hasDoc },
-    nextTab: { label: "Next tab", keys: "Ctrl+Tab", run: () => editor.cycleTab(1), enabled: () => editor.tabs.length > 1 },
-    previousTab: { label: "Previous tab", keys: "Ctrl+Shift+Tab", run: () => editor.cycleTab(-1), enabled: () => editor.tabs.length > 1 },
-    undo: { label: "Undo", keys: "Ctrl+Z", run: () => editor.history.undo(), enabled: () => hasDoc() && editor.history.canUndo },
-    redo: { label: "Redo", keys: "Ctrl+Shift+Z", run: () => editor.history.redo(), enabled: () => hasDoc() && editor.history.canRedo },
+    nextTab: { label: "Next tab", keys: ["Ctrl+Tab"], run: () => editor.cycleTab(1), enabled: () => editor.tabs.length > 1 },
+    previousTab: { label: "Previous tab", keys: ["Ctrl+Shift+Tab"], run: () => editor.cycleTab(-1), enabled: () => editor.tabs.length > 1 },
+    undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => editor.history.undo(), enabled: () => hasDoc() && editor.history.canUndo },
+    redo: { label: "Redo", keys: isMac ? ["Ctrl+Shift+Z", "Ctrl+Y"] : ["Ctrl+Y", "Ctrl+Shift+Z"], run: () => editor.history.redo(), enabled: () => hasDoc() && editor.history.canRedo },
+    selectionToLayer: { label: "Selection to new layer", keys: ["Ctrl+J"], enabled: () => hasSelection() && hasLayer(), run: () => selectionToLayer(editor) },
+    deselect: { label: "Deselect", keys: ["Ctrl+D"], enabled: hasSelection, run: () => editor.setSelection("Deselect", null) },
+    clear: { label: "Clear", keys: ["Delete", "Backspace"], enabled: hasSelection, run: () => clear(editor) },
     newLayer: {
       label: "New layer",
-      keys: "Ctrl+Shift+N",
+      keys: ["Ctrl+Shift+N"],
       enabled: hasDoc,
       run: () => {
         const doc = editor.doc;
@@ -84,6 +92,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     },
     deleteLayer: {
       label: "Delete layer",
+      keys: ["Delete", "Backspace"],
       enabled: () => (editor.doc?.layers.length ?? 0) > 1,
       run: () => {
         const doc = editor.doc;
@@ -91,10 +100,10 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         if (doc && layer && doc.layers.length > 1) editor.exec(deleteLayer(doc, layer));
       },
     },
-    duplicate: { label: "Duplicate layer", keys: "Ctrl+J", enabled: hasLayer, run: () => duplicate(editor) },
-    mergeDown: { label: "Merge down", keys: "Ctrl+E", enabled: () => canMergeDown(editor), run: () => mergeDown(editor) },
-    mergeVisible: { label: "Merge visible", keys: "Ctrl+Shift+E", enabled: () => (editor.doc?.layers.filter((l) => l.visible).length ?? 0) > 1, run: () => mergeVisible(editor) },
-    flatten: { label: "Flatten image", enabled: hasDoc, run: () => flattenImage(editor) },
+    duplicate: { label: "Duplicate layer", keys: ["Ctrl+D", "Ctrl+J"], enabled: hasLayer, run: () => duplicate(editor) },
+    mergeDown: { label: "Merge down", keys: ["Ctrl+6"], enabled: () => canMergeDown(editor), run: () => mergeDown(editor) },
+    mergeVisible: { label: "Merge visible", keys: ["Ctrl+7", "Ctrl+Shift+E"], enabled: () => (editor.doc?.layers.filter((l) => l.visible).length ?? 0) > 1, run: () => mergeVisible(editor) },
+    flatten: { label: "Flatten image", keys: ["Ctrl+8"], enabled: hasDoc, run: () => flattenImage(editor) },
     rasterize: {
       label: "Rasterize layer",
       enabled: () => !!editor.layer?.vector,
@@ -110,13 +119,13 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     extractMask: { label: "Extract mask as layer", enabled: hasMask, run: () => extractMask(editor) },
     maskToSelection: { label: "Convert mask to selection", enabled: hasMask, run: () => maskToSelection(editor) },
     selectionToMask: { label: "Convert to mask", enabled: () => hasSelection() && hasLayer(), run: () => selectionToMask(editor) },
-    layerUp: { label: "Move layer up", keys: "Ctrl+]", run: reorder(1), enabled: () => target(1) !== null },
-    layerDown: { label: "Move layer down", keys: "Ctrl+[", run: reorder(-1), enabled: () => target(-1) !== null },
-    cut: { label: "Cut", keys: "Ctrl+X", enabled: hasSelection, run: () => cut(editor) },
-    copy: { label: "Copy", keys: "Ctrl+C", enabled: hasLayer, run: () => copy(editor) },
+    layerUp: { label: "Bring forward / up", keys: ["Ctrl+4", "Ctrl+]"], run: reorder(1), enabled: () => target(1) !== null },
+    layerDown: { label: "Send backward / down", keys: ["Ctrl+5", "Ctrl+["], run: reorder(-1), enabled: () => target(-1) !== null },
+    cut: { label: "Cut", keys: ["Ctrl+X"], enabled: hasSelection, run: () => cut(editor) },
+    copy: { label: "Copy", keys: ["Ctrl+C"], enabled: hasLayer, run: () => copy(editor) },
     paste: {
       label: "Paste",
-      keys: "Ctrl+V",
+      keys: ["Ctrl+V"],
       native: true,
       enabled: hasDoc,
       run: () => {
@@ -134,10 +143,10 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
           .catch(() => editor.notify(`Press ${keyLabel("Ctrl+V")} to paste an image from another app.`));
       },
     },
-    clear: { label: "Clear", keys: "Delete", enabled: hasSelection, run: () => clear(editor) },
     fill: {
-      label: "Fill…",
-      keys: "Shift+F5",
+      label: "Fill",
+      opens: true,
+      keys: ["Shift+F5"],
       enabled: hasLayer,
       run: async () => {
         const v = await formDialog("Fill", [color("color", "Color", "#000000"), range("opacity", "Opacity", 1, 100, 100, "%")], { color: editor.primary });
@@ -145,7 +154,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     stroke: {
-      label: "Stroke…",
+      label: "Stroke",
+      opens: true,
       enabled: () => hasSelection() && hasLayer(),
       run: async () => {
         const v = await formDialog(
@@ -160,15 +170,16 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         if (v) stroke(editor, v.color, v.width, v.position);
       },
     },
-    freeTransform: { label: "Free transform", keys: "Ctrl+T", enabled: hasLayer, run: () => startTransform("free") },
-    freeDistort: { label: "Free distort", keys: "Ctrl+K", enabled: hasLayer, run: () => startTransform("distort") },
-    rotateLayerLeft: { label: "Rotate layer left", enabled: hasLayer, run: () => rotateLayer(editor, "ccw") },
-    rotateLayerRight: { label: "Rotate layer right", enabled: hasLayer, run: () => rotateLayer(editor, "cw") },
-    flipLayerH: { label: "Flip layer horizontal", enabled: hasLayer, run: () => flipLayer(editor, "h") },
-    flipLayerV: { label: "Flip layer vertical", enabled: hasLayer, run: () => flipLayer(editor, "v") },
+    freeTransform: { label: "Free transform", opens: true, keys: ["Ctrl+R", "Ctrl+T"], enabled: hasLayer, run: () => startTransform("free") },
+    freeDistort: { label: "Free distort", opens: true, keys: ["Ctrl+K"], enabled: hasLayer, run: () => startTransform("distort") },
+    rotateLayerLeft: { label: "Rotate left / ccw", enabled: hasLayer, run: () => rotateLayer(editor, "ccw") },
+    rotateLayerRight: { label: "Rotate right / cw", enabled: hasLayer, run: () => rotateLayer(editor, "cw") },
+    flipLayerH: { label: "Flip horizontal", enabled: hasLayer, run: () => flipLayer(editor, "h") },
+    flipLayerV: { label: "Flip vertical", enabled: hasLayer, run: () => flipLayer(editor, "v") },
     imageSize: {
-      label: "Image size…",
-      keys: "Ctrl+Alt+I",
+      label: "Image size",
+      opens: true,
+      keys: ["Ctrl+Alt+I"],
       enabled: hasDoc,
       run: async () => {
         const doc = editor.doc;
@@ -178,8 +189,9 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     canvasSize: {
-      label: "Canvas size…",
-      keys: "Ctrl+Alt+C",
+      label: "Canvas size",
+      opens: true,
+      keys: ["Ctrl+Alt+C"],
       enabled: hasDoc,
       run: async () => {
         const doc = editor.doc;
@@ -189,7 +201,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     background: {
-      label: "Canvas background…",
+      label: "Canvas background",
+      opens: true,
       enabled: hasDoc,
       run: async () => {
         const doc = editor.doc;
@@ -202,22 +215,21 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         if (v) changeBackground(editor, v.kind === "color" ? v.color : null);
       },
     },
-    rotateLeft: { label: "Rotate left", enabled: hasDoc, run: () => rotateImage(editor, "ccw") },
-    rotateRight: { label: "Rotate right", enabled: hasDoc, run: () => rotateImage(editor, "cw") },
+    rotateLeft: { label: "Rotate left / ccw", enabled: hasDoc, run: () => rotateImage(editor, "ccw") },
+    rotateRight: { label: "Rotate right / cw", enabled: hasDoc, run: () => rotateImage(editor, "cw") },
     flipH: { label: "Flip horizontal", enabled: hasDoc, run: () => flipImage(editor, "h") },
     flipV: { label: "Flip vertical", enabled: hasDoc, run: () => flipImage(editor, "v") },
-    crop: { label: "Crop to selection", enabled: hasSelection, run: () => cropToSelection(editor) },
+    crop: { label: "Crop", enabled: hasSelection, run: () => cropToSelection(editor) },
     trim: { label: "Trim", enabled: hasDoc, run: () => trim(editor) },
     selectAll: {
-      label: "All",
-      keys: "Ctrl+A",
+      label: "Select all",
+      keys: ["Ctrl+A"],
       enabled: hasDoc,
       run: () => editor.doc && editor.setSelection("Select all", new Uint8Array(editor.doc.width * editor.doc.height).fill(255)),
     },
-    deselect: { label: "Deselect", keys: "Ctrl+D", enabled: hasSelection, run: () => editor.setSelection("Deselect", null) },
     invertSelection: {
-      label: "Invert",
-      keys: "Ctrl+Shift+I",
+      label: "Invert selection",
+      keys: ["Ctrl+I"],
       enabled: hasDoc,
       run: () => {
         const doc = editor.doc;
@@ -225,7 +237,7 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     selectPixels: {
-      label: "Layer pixels",
+      label: "Select pixels",
       enabled: () => editor.layer !== null,
       run: () => {
         const doc = editor.doc;
@@ -259,9 +271,10 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
         if (doc?.savedSelection) editor.setSelection("Restore selection", decode(doc.savedSelection.runs, doc.width * doc.height));
       },
     },
-    preferences: { label: "Preferences…", enabled: always, run: () => guard(preferencesDialog()) },
+    preferences: { label: "Preferences", opens: true, enabled: always, run: () => guard(preferencesDialog()) },
     generativeFill: {
-      label: "AI Generative fill…",
+      label: "AI Generative fill",
+      opens: true,
       enabled: () => hasSelection() && hasLayer(),
       run: () => {
         const tab = editor.active;
@@ -269,7 +282,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     smartResize: {
-      label: "Smart resize…",
+      label: "Smart resize",
+      opens: true,
       enabled: hasDoc,
       run: async () => {
         const doc = editor.doc;
@@ -279,7 +293,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     superScale: {
-      label: "AI super scale…",
+      label: "AI super scale",
+      opens: true,
       enabled: hasDoc,
       run: async () => {
         const doc = editor.doc;
@@ -289,7 +304,8 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
       },
     },
     generativeExpand: {
-      label: "AI generative expand…",
+      label: "AI generative expand",
+      opens: true,
       enabled: hasDoc,
       run: () => {
         const tab = editor.active;
@@ -306,88 +322,119 @@ export function buildActions(editor: Editor, dock: Dock, showNewDialog: () => vo
     aiMask: { label: "AI Auto Mask", enabled: hasLayer, run: () => autoMask(editor) },
     extractLayers: { label: "AI extract layers", enabled: hasLayer, run: () => extractLayers(editor) },
     selectSubject: { label: "Select subject", enabled: hasLayer, run: () => selectSubject(editor) },
-    zoomIn: { label: "Zoom in", keys: "Ctrl+=", run: () => zoomCentered(nextZoom(editor.view.zoom, 1)), enabled: hasDoc },
-    zoomOut: { label: "Zoom out", keys: "Ctrl+-", run: () => zoomCentered(nextZoom(editor.view.zoom, -1)), enabled: hasDoc },
-    fit: { label: "Fit to screen", keys: "Ctrl+0", run: () => editor.fitView(true), enabled: hasDoc },
+    zoomIn: { label: "Zoom in", keys: ["Ctrl+="], run: () => zoomCentered(nextZoom(editor.view.zoom, 1)), enabled: hasDoc },
+    zoomOut: { label: "Zoom out", keys: ["Ctrl+-"], run: () => zoomCentered(nextZoom(editor.view.zoom, -1)), enabled: hasDoc },
+    fit: { label: "Fit screen", keys: ["Ctrl+0"], run: () => editor.fitView(true), enabled: hasDoc },
     fillScreen: {
       label: "Fill screen",
-      keys: "Ctrl+2",
+      keys: ["Ctrl+2"],
       run: () => editor.doc && editor.setView(cover(editor.doc.width, editor.doc.height, editor.viewport.w, editor.viewport.h)),
       enabled: hasDoc,
     },
-    actual: { label: "Actual pixels", keys: "Ctrl+1", run: () => zoomCentered(1), enabled: hasDoc },
+    actual: { label: "100%", keys: ["Ctrl+1"], run: () => zoomCentered(1), enabled: hasDoc },
     zoom200: { label: "200%", run: () => zoomCentered(2), enabled: hasDoc },
-    zoom300: { label: "300%", keys: "Ctrl+3", run: () => zoomCentered(3), enabled: hasDoc },
+    zoom300: { label: "300%", keys: ["Ctrl+3"], run: () => zoomCentered(3), enabled: hasDoc },
     floatingPanels: { label: "Toggle floating panels", run: () => dock.toggleFloating(), enabled: always },
     restorePanels: { label: "Restore all panels", run: () => dock.restore(), enabled: always },
     quicklinks: { label: "Quicklink bar", run: () => dock.toggleQuicklinks(), enabled: always },
     navigatorPanel: { label: "Navigator panel", run: () => dock.togglePanel("navigator-panel"), enabled: always },
     layersPanel: { label: "Layers panel", run: () => dock.togglePanel("layers-panel"), enabled: always },
     historyPanel: { label: "History panel", run: () => dock.togglePanel("history-panel"), enabled: always },
-    preview: { label: "Toggle preview mode", keys: "Tab", run: () => dock.togglePreview(), enabled: always },
+    preview: { label: "Toggle preview mode", keys: ["Tab"], run: () => dock.togglePreview(), enabled: always },
     fullScreen: {
       label: "Toggle full screen",
-      keys: isMac ? undefined : "F11",
+      keys: isMac ? undefined : ["F11"],
       enabled: always,
       run: () => {
         const win = getCurrentWindow();
         guard(win.isFullscreen().then((on) => win.setFullscreen(!on)));
       },
     },
-    theme: {
-      get label() {
-        return dock.light ? "Dark theme" : "Light theme";
-      },
-      run: () => dock.toggleTheme(),
-      enabled: always,
-    },
+    theme: { label: "Change theme / colors", enabled: always, run: () => guard(preferencesDialog()) },
   } satisfies Record<string, Action>;
 }
 
 export type Actions = ReturnType<typeof buildActions>;
 
 export function opActions(editor: Editor, ops: Op[], open: (op: Op) => void): Action[] {
-  return ops.map((op) => ({ label: op.label, keys: op.keys, run: () => open(op), enabled: () => editor.layer !== null }));
+  return ops.map((op) => ({ label: op.label, opens: op.params.length > 0, keys: op.keys, run: () => open(op), enabled: () => editor.layer !== null }));
 }
 
-export function buildMenus(a: Actions, adjust: Action[], filterGroups: Action[][], help: Action[]): Menu[] {
+export function buildMenus(a: Actions, adjust: Action[], filter: Action[], help: Action[]): Menu[] {
+  const from = (list: Action[]) => (labels: string) => labels.split(", ").map((label) => list.find((x) => x.label === label)!);
+  const adjustments = from(adjust);
+  const filters = (labels: string) => from(filter)(labels).map((x) => ({ ...x, opens: false }));
   return [
-    { label: "File", items: [a.newDoc, a.open, a.openUrl, a.openLayer, "-", a.save, a.exportImage, a.exportLayer, "-", a.print, "-", a.close, a.closeAll] },
+    {
+      label: "File",
+      items: [
+        a.newDoc, a.open, a.openUrl, "-",
+        a.save, { label: "Export", items: [a.exportImage, a.exportLayer] }, a.print, a.close, a.closeAll,
+      ],
+    },
     {
       label: "Edit",
       items: [
         a.undo, a.redo, "-",
-        a.cut, a.copy, a.paste, a.clear, "-",
-        a.fill, a.stroke, "-",
-        a.freeTransform, a.freeDistort, "-",
-        a.rotateLayerLeft, a.rotateLayerRight, a.flipLayerH, a.flipLayerV, "-",
-        a.generativeFill, "-",
+        a.cut, a.copy, a.clear, a.paste, "-",
+        a.freeTransform, a.freeDistort, { label: "Transform", items: [a.rotateLayerLeft, a.rotateLayerRight, a.flipLayerH, a.flipLayerV] }, "-",
+        a.stroke, a.fill, a.generativeFill, "-",
         a.preferences,
       ],
     },
     {
       label: "Image",
-      items: [a.imageSize, a.canvasSize, a.smartResize, a.superScale, a.generativeExpand, a.background, "-", a.rotateLeft, a.rotateRight, a.flipH, a.flipV, "-", a.crop, a.trim],
+      items: [
+        a.imageSize, a.canvasSize, a.smartResize, a.superScale, a.generativeExpand, "-",
+        a.background, { label: "Canvas rotation", items: [a.rotateLeft, a.rotateRight, a.flipH, a.flipV] }, "-",
+        a.crop, a.trim,
+      ],
     },
     {
       label: "Layer",
       items: [
-        a.newLayer, a.duplicate, a.layerFromUrl, a.deleteLayer, a.rasterize, "-",
-        a.aiMask, a.extractLayers, "-",
-        a.addMask, a.applyMask, a.removeMask, a.invertMask, a.extractMask, a.maskToSelection, "-",
+        a.newLayer, a.duplicate, a.openLayer, a.layerFromUrl, a.deleteLayer, "-",
+        a.rasterize, "-",
         a.mergeDown, a.mergeVisible, a.flatten, "-",
-        a.layerUp, a.layerDown,
+        a.layerUp, a.layerDown, "-",
+        a.aiMask, a.extractLayers, a.addMask, a.applyMask, a.removeMask,
+        { label: "More mask", items: [a.invertMask, a.extractMask, a.maskToSelection] },
       ],
     },
-    { label: "Select", items: [a.selectAll, a.deselect, a.invertSelection, "-", a.selectPixels, a.selectSubject, a.selectionToMask, "-", a.saveSelection, a.restoreSelection] },
-    { label: "Adjustment", items: adjust },
-    { label: "Filter", items: filterGroups.flatMap((g, i) => (i === 0 ? g : ["-" as const, ...g])) },
+    { label: "Select", items: [a.selectAll, a.selectPixels, a.selectSubject, a.deselect, a.invertSelection, a.selectionToMask, "-", a.saveSelection, a.restoreSelection] },
+    {
+      label: "Adjustment",
+      items: [
+        ...adjustments("Auto adjust, Auto pop, Auto B&W"), "-",
+        ...adjustments("Brightness and contrast, Temperature and tint, Hue and saturation, Vibrance, Mimic HDR, Color balance, Color lookup, Monochrome"), "-",
+        ...adjustments("Highlights and shadows, Exposure"), "-",
+        ...adjustments("Curves, Levels"), "-",
+        ...adjustments("Threshold, Threshold Alpha, Posterize, Desaturate, Invert, Solarize"),
+      ],
+    },
+    {
+      label: "Filter",
+      items: [
+        ...from(filter)("Effect library"), "-",
+        {
+          label: "Details",
+          items: filters("Sharpen, Unsharp mask, Clarity, Blur, Gaussian blur, Motion blur, Radial blur, Zoom blur, Smooth, Grain, Add noise, Remove noise, Reduce color noise"),
+        }, "-",
+        { label: "Glitches", items: filters("Fringe, RGB Split, Scanlines, Interference, Slice") },
+        { label: "Creative", items: filters("Wave, Reflect, Fish Eye, Kaleidoscope, Polar Coordinates") }, "-",
+        ...filters("Vignette, Bloom, Glamour, Dehaze"), "-",
+        ...filters("Inner glow, Outer glow, Outline, Drop shadow, Bevel"), "-",
+        ...filters("Find edges, Pixelate, Mosaic, Halftone"),
+      ],
+    },
     {
       label: "View",
       items: [
-        a.floatingPanels, a.restorePanels, a.quicklinks, "-",
-        a.navigatorPanel, a.layersPanel, a.historyPanel, "-",
-        a.zoomIn, a.zoomOut, a.fit, a.fillScreen, a.actual, a.zoom200, a.zoom300, "-",
+        a.floatingPanels, a.restorePanels, "-",
+        a.quicklinks, a.navigatorPanel, a.layersPanel, a.historyPanel, "-",
+        a.zoomIn, a.zoomOut, "-",
+        a.fit, a.fillScreen, "-",
+        a.actual, a.zoom200, a.zoom300, "-",
         a.nextTab, a.previousTab, "-",
         a.preview, a.fullScreen, a.theme,
       ],

@@ -1,4 +1,4 @@
-import { addLayer, maskOf, pixelEdit, pixelsOf, placementOf, replaceCanvas, type Surface } from "./commands";
+import { addLayer, changeSelection, compound, maskOf, pixelEdit, pixelsOf, placementOf, replaceCanvas, type Surface } from "./commands";
 import { maskValue, opaqueCanvas, paintMask } from "./masks";
 import { changeVector, rendered, stateOf, transformVector } from "./vector";
 import { context, createCanvas, flipCanvas, newLayer, rotateCanvas } from "./doc";
@@ -57,11 +57,7 @@ function coveredRect(editor: Editor, t: NonNullable<ReturnType<typeof target>>) 
   return r;
 }
 
-export function copy(editor: Editor) {
-  const t = target(editor);
-  if (!t) return false;
-  const r = coveredRect(editor, t);
-  if (!r) return false;
+function lifted(t: NonNullable<ReturnType<typeof target>>, r: Rect) {
   const piece = createCanvas(r.w, r.h);
   const ctx = context(piece);
   ctx.drawImage(t.layer.canvas, -r.x, -r.y);
@@ -69,6 +65,26 @@ export function copy(editor: Editor) {
     ctx.globalCompositeOperation = "destination-in";
     ctx.drawImage(maskCanvas(t.sel, t.w, t.h), -r.x, -r.y);
   }
+  return piece;
+}
+
+export function selectionToLayer(editor: Editor) {
+  const doc = editor.doc;
+  const t = target(editor);
+  if (!doc?.selection || !t) return;
+  const r = coveredRect(editor, t);
+  if (!r) return;
+  const layer = newLayer(`${t.layer.name} copy`, lifted(t, r), t.layer.x + r.x, t.layer.y + r.y);
+  const label = "Selection to new layer";
+  editor.exec(compound(label, [addLayer(label, doc, layer, doc.layers.indexOf(t.layer) + 1), changeSelection(label, doc, doc.selection, null)]));
+}
+
+export function copy(editor: Editor) {
+  const t = target(editor);
+  if (!t) return false;
+  const r = coveredRect(editor, t);
+  if (!r) return false;
+  const piece = lifted(t, r);
   clipboard = { canvas: piece, x: t.layer.x + r.x, y: t.layer.y + r.y, fresh: true };
   const png = new Promise<Blob>((resolve, reject) => setTimeout(() => piece.toBlob((blob) => (blob ? resolve(blob) : reject()), "image/png")));
   navigator.clipboard

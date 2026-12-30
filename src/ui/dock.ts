@@ -2,14 +2,13 @@ import { el, icon } from "./controls";
 import { icons } from "./icons";
 
 export const PANELS = [
-  { id: "navigator-panel", label: "Navigator", icon: icons.navigator },
+  { id: "navigator-panel", label: "Navigate", icon: icons.navigator },
   { id: "layers-panel", label: "Layers", icon: icons.layers },
   { id: "history-panel", label: "History", icon: icons.history },
 ] as const;
 
 export type PanelId = (typeof PANELS)[number]["id"];
 
-const THEME_KEY = "apix.theme";
 const CASCADE = 28;
 
 export interface Dock {
@@ -22,8 +21,6 @@ export interface Dock {
   togglePreview(): void;
   readonly quicklinks: boolean;
   toggleQuicklinks(): void;
-  readonly light: boolean;
-  toggleTheme(): void;
 }
 
 function draggable(box: HTMLElement, handle: HTMLElement, active: () => boolean) {
@@ -49,7 +46,7 @@ function draggable(box: HTMLElement, handle: HTMLElement, active: () => boolean)
   });
 }
 
-export function mountDock(onLayout: (refit: boolean) => void): Dock {
+export function mountDock(onLayout: (refit: boolean) => void, saveAction: { run: () => void }): Dock {
   const body = document.body;
   const panel = (id: PanelId) => document.getElementById(id) as HTMLElement;
   const rail = document.getElementById("quicklinks") as HTMLElement;
@@ -61,7 +58,9 @@ export function mountDock(onLayout: (refit: boolean) => void): Dock {
     b.addEventListener("click", () => dock.togglePanel(p.id));
     return b;
   });
-  rail.append(...railButtons);
+  const save = el("button", { type: "button", id: "rail-save", class: "primary", title: "Save" }, icon(icons.save));
+  save.addEventListener("click", saveAction.run);
+  rail.append(...railButtons, el("div", { class: "splitter" }), save);
 
   const sync = () => {
     const shown = PANELS.filter((p) => !panel(p.id).hidden);
@@ -95,16 +94,14 @@ export function mountDock(onLayout: (refit: boolean) => void): Dock {
     const close = el("button", { type: "button", class: "icon-btn", title: "Close" }, icon(icons.close));
     close.addEventListener("click", () => dock.togglePanel(p.id));
     const header = el("header", {}, el("span", {}, p.label), el("span", { class: "panel-buttons" }, minimize, close));
-    root.prepend(header);
+    root.prepend(header, el("div", { class: "splitter small" }));
     draggable(root, header, () => body.classList.contains("floating"));
     root.addEventListener("pointerdown", () => raise(root), true);
   }
 
   const handle = el("div", { class: "toolbar-handle", title: "Drag to move" });
-  toolbar.prepend(handle);
+  toolbar.prepend(handle, el("div", { class: "splitter" }));
   draggable(toolbar, handle, () => body.classList.contains("floating"));
-
-  if (localStorage.getItem(THEME_KEY) === "light") body.classList.add("light");
 
   const dock: Dock = {
     isShown: (id) => !panel(id).hidden,
@@ -158,14 +155,6 @@ export function mountDock(onLayout: (refit: boolean) => void): Dock {
     toggleQuicklinks() {
       rail.hidden = !rail.hidden;
       body.classList.toggle("no-quicklinks", rail.hidden);
-      onLayout(false);
-    },
-    get light() {
-      return body.classList.contains("light");
-    },
-    toggleTheme() {
-      body.classList.toggle("light");
-      localStorage.setItem(THEME_KEY, dock.light ? "light" : "dark");
       onLayout(false);
     },
   };

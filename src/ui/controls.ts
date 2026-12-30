@@ -13,7 +13,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 export function icon(svgPaths: string) {
   const span = el("span", { class: "icon" });
-  span.innerHTML = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${svgPaths}</svg>`;
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor">${svgPaths}</svg>`;
   return span;
 }
 

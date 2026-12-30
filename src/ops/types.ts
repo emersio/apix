@@ -19,7 +19,7 @@ export type Params = Record<string, any>;
 export interface Op {
   id: string;
   label: string;
-  keys?: string;
+  keys?: string[];
   histogram?: boolean;
   params: Param[];
   run(img: Img, p: Params): Img;

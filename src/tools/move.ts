@@ -1,6 +1,7 @@
 import { changeSelection, compound, moveLayer, pixelEdit, pixelsOf } from "../commands";
 import { context, createCanvas, type Layer } from "../doc";
 import type { Editor } from "../editor";
+import type { Command } from "../history";
 import { cropMask, isEmpty, makeSelection, maskCanvas } from "../selection";
 import { icons } from "../ui/icons";
 import type { Tool, ToolEvent } from "./tool";
@@ -39,9 +40,25 @@ export function moveTool(editor: Editor): Tool {
 
   const offset = (e: ToolEvent) => (drag ? { dx: Math.round(e.x - drag.origin.x), dy: Math.round(e.y - drag.origin.y) } : { dx: 0, dy: 0 });
 
-  return {
+  let nudged: { command: Command; to: { x: number; y: number } } | null = null;
+
+  function nudge(dx: number, dy: number) {
+    const layer = editor.layer!;
+    const to = { x: layer.x + dx, y: layer.y + dy };
+    if (nudged && nudged.command === editor.history.current && editor.dirty) {
+      Object.assign(nudged.to, to);
+      Object.assign(layer, to);
+      editor.changed();
+      return;
+    }
+    const command = moveLayer(layer, { x: layer.x, y: layer.y }, to);
+    nudged = { command, to };
+    editor.exec(command);
+  }
+
+  const tool: Tool = {
     id: "move",
-    label: "Move",
+    label: "Arrange",
     key: "v",
     icon: icons.move,
     cursor: "move",
@@ -102,5 +119,18 @@ export function moveTool(editor: Editor): Tool {
       const moved = makeSelection(cropMask(sel.mask, doc.width, doc.height, -dx, -dy, doc.width, doc.height), doc.width, doc.height);
       editor.exec(compound("Move selection", [pixelEdit("Move selection", pixelsOf(layer), { x: 0, y: 0, w, h }, l.before, after), changeSelection("Move selection", doc, sel, moved)]));
     },
+
+    keydown(e) {
+      const step = e.shiftKey ? 10 : 1;
+      const by = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[e.key];
+      if (!by || !editor.layer) return false;
+      if (editor.doc!.selection) {
+        const at = (x: number, y: number): ToolEvent => ({ x, y, sx: x, sy: y, alt: false, shift: false });
+        tool.down!(at(0, 0));
+        tool.up!(at(...by));
+      } else nudge(...by);
+      return true;
+    },
   };
+  return tool;
 }

@@ -2,6 +2,7 @@ import { maskOf, pixelEdit, pixelsOf } from "../commands";
 import { context, createCanvas, type Layer } from "../doc";
 import type { Editor } from "../editor";
 import { intersect, unionPoint, type Rect } from "../geometry";
+import { sizeAfterKey } from "../keys";
 import { maskValue, paintMask } from "../masks";
 import { el, slider } from "../ui/controls";
 import { icons } from "../ui/icons";
@@ -156,9 +157,9 @@ export function strokeTool(editor: Editor, spec: StrokeSpec): Tool {
     overlay: (ctx) => brushCursor(ctx, editor, settings.size / 2),
 
     keydown(e) {
-      if (e.key !== "[" && e.key !== "]") return false;
-      const step = settings.size < 10 ? 1 : settings.size < 50 ? 5 : 10;
-      settings.size = Math.min(1000, Math.max(1, settings.size + (e.key === "]" ? step : -step)));
+      const size = sizeAfterKey(e.key, settings.size);
+      if (size === null) return false;
+      settings.size = size;
       sizeControl?.sync();
       editor.requestRender();
       return true;
@@ -195,7 +196,7 @@ export const roundStroke = {
 export function paintTool(editor: Editor, mode: "brush" | "eraser"): Tool {
   return strokeTool(editor, {
     id: mode,
-    label: mode === "brush" ? "Brush" : "Eraser",
+    label: mode === "brush" ? "Draw" : "Eraser",
     key: mode === "brush" ? "b" : "e",
     icon: icons[mode],
     size: mode === "brush" ? 12 : 40,

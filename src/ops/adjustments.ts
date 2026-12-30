@@ -57,7 +57,7 @@ export const adjustments: Op[] = [
   {
     id: "auto",
     label: "Auto adjust",
-    keys: "Ctrl+Shift+L",
+    keys: ["Ctrl+Shift+L"],
     params: [],
     run(img) {
       const d = img.data;
@@ -79,7 +79,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "pop",
-    label: "Pop",
+    label: "Auto pop",
     params: [range("amount", "Amount", 0, 100, 50, "%")],
     run(img, p) {
       const a = p.amount / 100;
@@ -90,7 +90,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "bw",
-    label: "Black & white",
+    label: "Auto B&W",
     params: [range("red", "Reds", -200, 300, 30, "%"), range("green", "Greens", -200, 300, 59, "%"), range("blue", "Blues", -200, 300, 11, "%")],
     run: (img, p) =>
       colorMap(img, (r, g, b, o) => {
@@ -99,7 +99,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "brightness-contrast",
-    label: "Brightness / contrast",
+    label: "Brightness and contrast",
     params: [range("brightness", "Brightness", -100, 100, 0), range("contrast", "Contrast", -100, 100, 0)],
     run(img, p) {
       const c = p.contrast / 100;
@@ -110,7 +110,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "temperature-tint",
-    label: "Temperature / tint",
+    label: "Temperature and tint",
     params: [range("temperature", "Temperature", -100, 100, 0), range("tint", "Tint", -100, 100, 0)],
     run(img, p) {
       const t = p.temperature / 100;
@@ -125,8 +125,8 @@ export const adjustments: Op[] = [
   },
   {
     id: "hue-saturation",
-    label: "Hue / saturation",
-    keys: "Ctrl+U",
+    label: "Hue and saturation",
+    keys: ["Ctrl+U"],
     params: [range("hue", "Hue", -180, 180, 0, "°"), range("saturation", "Saturation", -100, 100, 0), range("lightness", "Lightness", -100, 100, 0)],
     run(img, p) {
       const dh = p.hue / 360;
@@ -152,7 +152,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "hdr",
-    label: "HDR",
+    label: "Mimic HDR",
     params: [range("strength", "Strength", 0, 100, 50, "%"), range("radius", "Radius", 1, 100, 30)],
     run(img, p) {
       const s = p.strength / 100;
@@ -190,7 +190,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "lookup",
-    label: "Color lookup (.cube)…",
+    label: "Color lookup",
     params: [{ kind: "lut", key: "lut", label: "LUT file" }, range("intensity", "Intensity", 0, 100, 100, "%")],
     run(img, p) {
       if (!p.lut) return img;
@@ -222,7 +222,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "highlights-shadows",
-    label: "Highlights / shadows",
+    label: "Highlights and shadows",
     params: [range("shadows", "Shadows", 0, 100, 30), range("highlights", "Highlights", 0, 100, 0)],
     run(img, p) {
       const { width: w, height: h, data: d } = img;
@@ -253,8 +253,8 @@ export const adjustments: Op[] = [
   },
   {
     id: "curves",
-    label: "Curves…",
-    keys: "Ctrl+M",
+    label: "Curves",
+    keys: ["Ctrl+M"],
     params: [{ kind: "curves", key: "curves", label: "Curves" }],
     run(img, p) {
       const c = p.curves as CurveSet;
@@ -268,8 +268,8 @@ export const adjustments: Op[] = [
   },
   {
     id: "levels",
-    label: "Levels…",
-    keys: "Ctrl+L",
+    label: "Levels",
+    keys: ["Ctrl+L"],
     histogram: true,
     params: [
       range("inBlack", "Input black", 0, 254, 0),
@@ -294,7 +294,7 @@ export const adjustments: Op[] = [
   },
   {
     id: "alpha-threshold",
-    label: "Alpha threshold",
+    label: "Threshold Alpha",
     params: [range("level", "Level", 1, 255, 128)],
     run(img, p) {
       const d = img.data;
@@ -315,7 +315,7 @@ export const adjustments: Op[] = [
   {
     id: "desaturate",
     label: "Desaturate",
-    keys: "Ctrl+Shift+U",
+    keys: ["Ctrl+Shift+U"],
     params: [],
     run: (img) =>
       colorMap(img, (r, g, b, o) => {
@@ -325,7 +325,7 @@ export const adjustments: Op[] = [
   {
     id: "invert",
     label: "Invert",
-    keys: "Ctrl+I",
+    keys: ["Ctrl+Shift+I"],
     params: [],
     run(img) {
       const lut = lutFrom((v) => 255 - v);

@@ -12,6 +12,39 @@ import {
   type ModelStatus,
 } from "../ai";
 import { button, el } from "./controls";
+import { ACCENTS, SHADES, theme } from "./theme";
+
+function themeSection() {
+  const pick = (kind: "shade" | "accent", id: string, label: string, color?: string) => {
+    const b = el("button", { type: "button", class: `${kind}-choice`, title: label, ariaLabel: label }, ...(color ? [] : [label]));
+    if (color) b.style.background = color;
+    else b.dataset.shade = id;
+    b.addEventListener("click", () => {
+      theme.set({ [kind]: id });
+      sync();
+    });
+    return { b, active: () => theme[kind] === id };
+  };
+  const accents = ACCENTS.map((a) => pick("accent", a.id, a.label, a.swatch ?? a.color));
+  const shades = SHADES.map((s) => pick("shade", s.id, s.label));
+  const sync = () => {
+    for (const { b, active } of [...accents, ...shades]) {
+      b.classList.toggle("active", active());
+      b.ariaPressed = String(active());
+    }
+  };
+  sync();
+  const reset = button("Reset theme", () => {
+    theme.reset();
+    sync();
+  });
+  return [
+    el("h3", {}, "Theme"),
+    el("div", { class: "accent-grid" }, ...accents.map((x) => x.b)),
+    el("div", { class: "shade-row" }, ...shades.map((x) => x.b)),
+    el("div", { class: "row" }, reset),
+  ];
+}
 
 export async function preferencesDialog(note = "") {
   const settings = providerSettings();
@@ -84,7 +117,7 @@ export async function preferencesDialog(note = "") {
     el(
       "div",
       { class: "op-controls" },
-      ...(note ? [el("p", { class: "dialog-text" }, note)] : []),
+      ...(note ? [el("p", { class: "dialog-text" }, note)] : themeSection()),
       el("h3", {}, "AI provider"),
       el("p", { class: "dialog-text" }, "Generative fill and expand use an OpenAI-compatible image-edit endpoint (/images/edits) with your own key. The key is kept on this computer, protected by your system's credential store."),
       field("Base URL", baseUrl),

@@ -1,12 +1,13 @@
-import { buildActions, buildMenus, opActions, type Action } from "./actions";
+import "@fontsource-variable/dm-sans";
+import { buildActions, buildMenus, opActions, type Action, type Menu } from "./actions";
 import { hasFreshClip, pasteInternal } from "./edit";
 import { Editor } from "./editor";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirmClose, importBlob, isProject, newDocument, openFiles, openWaitingFiles, pickCube, pickImageCanvas } from "./io";
-import { isMac } from "./keys";
-import { adjustments, filterGroups } from "./ops/registry";
+import { chooseAction, isMac } from "./keys";
+import { adjustments, filters } from "./ops/registry";
 import { OpRunner } from "./ops/runner";
 import type { Op } from "./ops/types";
 import { Renderer } from "./render";
@@ -31,13 +32,16 @@ import { shortcutsDialog } from "./ui/shortcuts";
 import { runOp } from "./ui/opDialog";
 import { mountDock } from "./ui/dock";
 import { newDocumentDialog } from "./ui/fileDialogs";
-import { mountHistoryPanel, mountLayersPanel, mountNavigatorPanel, mountStatusbar } from "./ui/panels";
+import { mountHistoryPanel, mountLayersPanel, mountNavigatorPanel } from "./ui/panels";
+import { mountCanvasBars } from "./ui/canvasBars";
+import { theme } from "./ui/theme";
 import { mountTabbar } from "./ui/tabbar";
 import { mountOptionsbar, mountToolbar, swapColors } from "./ui/toolbar";
 import { toDoc, zoomAt } from "./view";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+theme.load();
 const editor = new Editor();
 const runner = new OpRunner();
 editor.tools = [
@@ -68,7 +72,7 @@ editor.tools = [
   zoomTool(editor),
   handTool(editor),
 ];
-editor.tool = editor.tools.find((t) => t.id === "brush")!;
+editor.tool = editor.tools.find((t) => t.id === "move")!;
 
 const workspace = $<HTMLElement>("workspace");
 const viewport = $<HTMLCanvasElement>("viewport");
@@ -98,45 +102,60 @@ let pointerHeld = false;
 document.addEventListener("pointerdown", () => (pointerHeld = true), true);
 for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, () => (pointerHeld = false), true);
 let refit = false;
-const dock = mountDock((fit) => {
-  refit ||= fit;
-  editor.requestRender();
-});
+const dock = mountDock(
+  (fit) => {
+    refit ||= fit;
+    editor.requestRender();
+  },
+  { run: () => actions.save.run() },
+);
 const actions = buildActions(editor, dock, showNewDialog, (mode) => {
   if (editor.tool !== transforms.free && editor.tool !== transforms.distort) resumeTool = editor.tool;
   editor.setTool(transforms[mode]);
 });
 const openOp = (op: Op) => runOp(editor, runner, op, pickCube);
 const adjustActions = opActions(editor, adjustments, openOp);
-const filterActions = filterGroups.map((g) => opActions(editor, g, openOp));
-const menus = buildMenus(actions, adjustActions, filterActions, [
-  { label: "Keyboard shortcuts…", run: () => shortcutsDialog(menus, editor.tools), enabled: () => true },
-  { label: "Send feedback…", run: () => void invoke("open_feedback").catch(reportError), enabled: () => true },
-  { label: "License…", run: () => licenseDialog(reportError), enabled: () => true },
-  { label: "Privacy Policy…", run: () => void invoke("open_privacy").catch(reportError), enabled: () => true },
-  { label: "Terms of Service…", run: () => void invoke("open_terms").catch(reportError), enabled: () => true },
+const filterActions = opActions(editor, filters, openOp);
+const menus: Menu[] = buildMenus(actions, adjustActions, filterActions, [
+  { label: "Keyboard shortcuts", opens: true, run: () => shortcutsDialog(menus, editor.tools, [actions.selectionToLayer]), enabled: () => true },
+  { label: "Send feedback", opens: true, run: () => void invoke("open_feedback").catch(reportError), enabled: () => true },
+  { label: "License", opens: true, run: () => licenseDialog(reportError), enabled: () => true },
+  { label: "Privacy Policy", opens: true, run: () => void invoke("open_privacy").catch(reportError), enabled: () => true },
+  { label: "Terms of Service", opens: true, run: () => void invoke("open_terms").catch(reportError), enabled: () => true },
 ]);
 mountMenubar($("menubar"), menus);
 mountToolbar($("toolbar"), editor);
-mountOptionsbar($("optionsbar"), editor);
+mountOptionsbar($("optionsbar"), editor, () => showHome(!atHome));
 mountNavigatorPanel($("navigator-panel"), editor);
 mountLayersPanel($("layers-panel"), editor, actions);
 mountHistoryPanel($("history-panel"), editor);
-mountStatusbar($("statusbar"), editor);
+mountCanvasBars(workspace, editor);
 mountTabbar($("tabbar"), editor, actions);
 let tabbarShown = false;
 editor.onTabsChange(() => {
-  if (tabbarShown === editor.tabs.length > 0) return;
+  if (tabbarShown === editor.tabs.length > 1) return;
   tabbarShown = !tabbarShown;
   refit = true;
 });
 
 const empty = $<HTMLElement>("empty");
+let atHome = false;
+let homeTab = editor.active;
+function showHome(on: boolean) {
+  atHome = on;
+  homeTab = editor.active;
+  editor.changed();
+}
+editor.onTabsChange(() => {
+  if (atHome && editor.active !== homeTab) showHome(false);
+});
+theme.onChange(() => editor.changed());
 $("empty-open").addEventListener("click", actions.open.run);
 $("empty-new").addEventListener("click", showNewDialog);
 editor.onChange(() => {
-  empty.hidden = editor.doc !== null;
+  empty.hidden = editor.doc !== null && !atHome;
   document.body.classList.toggle("has-doc", editor.doc !== null);
+  $<HTMLButtonElement>("rail-save").disabled = editor.doc === null;
 });
 
 let firstSize = true;
@@ -158,7 +177,7 @@ function toolEvent(e: PointerEvent | MouseEvent): ToolEvent {
   const sx = e.clientX - r.left;
   const sy = e.clientY - r.top;
   const d = toDoc(editor.view, sx, sy);
-  return { x: d.x, y: d.y, sx, sy, alt: e.altKey, shift: e.shiftKey };
+  return { x: d.x, y: d.y, sx, sy, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
 }
 
 function updateCursor(e: ToolEvent) {
@@ -220,7 +239,7 @@ viewport.addEventListener(
   { passive: false },
 );
 
-const allActions: Action[] = [...Object.values(actions), ...adjustActions, ...filterActions.flat()];
+const allActions: Action[] = [...Object.values(actions), ...adjustActions, ...filterActions];
 
 function combo(e: KeyboardEvent) {
   const key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : ({ Equal: "=", Minus: "-", BracketLeft: "[", BracketRight: "]", Tab: "Tab" } as Record<string, string>)[e.code] ?? e.key;
@@ -232,6 +251,8 @@ const dialogOpen = () => document.querySelector("dialog[open]") !== null;
 editor.busy = () => pointerHeld || dialogOpen();
 
 document.addEventListener("keydown", (e) => {
+  const keys = combo(e);
+  if (keys === "Ctrl+R") e.preventDefault();
   if (dialogOpen()) return;
   const target = e.target as HTMLElement;
   if (target.closest("input, select, textarea, dialog")) return;
@@ -244,24 +265,25 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (toolDown) return;
-  const keys = combo(e);
-  const action = allActions.find((a) => !a.native && (a.keys === keys || (keys === "Ctrl+Y" && a === actions.redo)));
+  if (e.key === "Escape" && (dock.preview || (atHome && editor.doc))) {
+    e.preventDefault();
+    if (dock.preview) dock.togglePreview();
+    else showHome(false);
+    return;
+  }
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.getModifierState("AltGraph");
+  if (plain && editor.doc && !atHome && editor.tool.keydown?.(e)) {
+    e.preventDefault();
+    return;
+  }
+  const action = chooseAction(allActions, keys);
   if (action) {
     if (isMac && !action.enabled()) return;
     e.preventDefault();
     if (action.enabled()) action.run();
     return;
   }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState("AltGraph")) return;
-  if (editor.doc && editor.tool.keydown?.(e)) {
-    e.preventDefault();
-    return;
-  }
-  if (isMac && e.key === "Backspace" && actions.clear.enabled()) {
-    e.preventDefault();
-    actions.clear.run();
-    return;
-  }
+  if (!plain) return;
   const tool = editor.tools.find((t) => t.key === e.key.toLowerCase());
   if (tool) editor.setTool(tool);
   else if (e.key.toLowerCase() === "x") swapColors(editor);

@@ -1,17 +1,9 @@
 import { drawLayer } from "./compose";
 import { createCanvas } from "./doc";
 import type { Editor } from "./editor";
+import { checkerPattern, theme } from "./ui/theme";
 
-function checkerPattern(ctx: CanvasRenderingContext2D) {
-  const tile = createCanvas(16, 16);
-  const t = tile.getContext("2d") as CanvasRenderingContext2D;
-  t.fillStyle = "#ffffff";
-  t.fillRect(0, 0, 16, 16);
-  t.fillStyle = "#d4d4d8";
-  t.fillRect(0, 0, 8, 8);
-  t.fillRect(8, 8, 8, 8);
-  return ctx.createPattern(tile, "repeat") as CanvasPattern;
-}
+const CHECKER = 10;
 
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
@@ -24,7 +16,8 @@ export class Renderer {
     private editor: Editor,
   ) {
     this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-    this.checker = checkerPattern(this.ctx);
+    this.checker = checkerPattern(this.ctx, CHECKER);
+    theme.onChange(() => (this.checker = checkerPattern(this.ctx, CHECKER)));
     editor.onRender(() => this.request());
   }
 

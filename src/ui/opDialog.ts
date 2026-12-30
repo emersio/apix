@@ -9,10 +9,8 @@ import { button, el } from "./controls";
 import { histogramCanvas } from "./curveEditor";
 import { buildControls, type PickLut } from "./paramControls";
 
-const labelOf = (op: Op) => op.label.replace(/…$/, "");
-
 export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: PickLut) {
-  const layer = editor.pixelLayer(labelOf(op));
+  const layer = editor.pixelLayer(op.label);
   if (!layer) return;
   const { width: w, height: h } = layer.canvas;
   const doc = editor.doc!;
@@ -24,12 +22,12 @@ export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: P
   const before = context(layer.canvas).getImageData(0, 0, w, h);
   runner.load({ data: before.data.slice(), width: w, height: h }, mask);
 
-  const edit = (img: Img) => pixelEdit(labelOf(op), pixelsOf(layer), { x: 0, y: 0, w, h }, before, new ImageData(new Uint8ClampedArray(img.data), w, h));
+  const edit = (img: Img) => pixelEdit(op.label, pixelsOf(layer), { x: 0, y: 0, w, h }, before, new ImageData(new Uint8ClampedArray(img.data), w, h));
   const commit = (img: Img) => editor.exec(edit(img));
 
   if (op.params.length === 0) {
     const tab = editor.active!;
-    editor.notify(`${labelOf(op)}…`);
+    editor.notify(`${op.label}…`);
     try {
       if (editor.deliver(tab, edit(await runner.run(op.id, {})))) editor.notify("");
     } catch (err) {
@@ -110,7 +108,7 @@ export async function runOp(editor: Editor, runner: OpRunner, op: Op, pickLut: P
 
   const applyBtn = button("Apply", apply, "primary");
   dialog.append(
-    el("h2", {}, labelOf(op)),
+    el("h2", {}, op.label),
     el("div", { class: "op-controls" }, ...controls),
     status,
     el(

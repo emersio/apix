@@ -22,6 +22,7 @@ const terms = {
   'EPL-2.0': { name: 'Eclipse Public License 2.0', wording: /Eclipse Public License - v 2\.0/ },
   ISC: { name: 'ISC License', wording: /Permission to use, copy, modify, and\/?or distribute this software for any purpose with or without fee is hereby granted, provided that/ },
   MIT: { name: 'MIT License', wording: /Permission is hereby granted, free of charge/ },
+  'OFL-1.1': { name: 'SIL Open Font License 1.1', wording: /SIL Open Font License,? Version 1\.1/i },
   'MPL-2.0': { name: 'Mozilla Public License 2.0', wording: /Mozilla Public License,? [Vv]ersion 2\.0/ },
   Zlib: { name: 'zlib License', wording: /This software is provided 'as-is'/ },
 };
