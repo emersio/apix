@@ -1,5 +1,5 @@
 import { drawLayer } from "./compose";
-import { createCanvas } from "./doc";
+import { context, createCanvas } from "./doc";
 import type { Editor } from "./editor";
 import { checkerPattern, theme } from "./ui/theme";
 
@@ -54,7 +54,7 @@ export class Renderer {
     ctx.fillStyle = this.checker;
     ctx.fillRect(panX, panY, w, h);
 
-    const lc = this.layers.getContext("2d") as CanvasRenderingContext2D;
+    const lc = context(this.layers);
     lc.setTransform(1, 0, 0, 1, 0, 0);
     lc.clearRect(0, 0, this.layers.width, this.layers.height);
     lc.save();

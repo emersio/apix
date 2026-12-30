@@ -65,11 +65,11 @@ export function penTool(editor: Editor): Tool {
           const dx = q.x - to.x, dy = q.y - to.y;
           line(ctx, { x: to.x + dx * 0.3, y: to.y + dy * 0.3 }, { x: q.x - dx * 0.3, y: q.y - dy * 0.3 }, Math.max(0.5, size / 3), rgba(0.08 + amount * 0.1));
         }
-        return reach;
+        return reach + size / 2;
       }
       case "shaded": {
         for (const { q, d } of near(to, reach)) line(ctx, to, q, Math.max(0.5, size / 3), rgba((1 - d / reach) * (0.06 + amount * 0.12)));
-        return reach;
+        return reach + size / 2;
       }
       case "furry": {
         line(ctx, from, to, size, rgba(1));
@@ -77,7 +77,7 @@ export function penTool(editor: Editor): Tool {
           const dx = q.x - to.x, dy = q.y - to.y;
           line(ctx, { x: to.x + dx * 0.5, y: to.y + dy * 0.5 }, { x: to.x - dx * 0.5, y: to.y - dy * 0.5 }, Math.max(0.5, size / 4), rgba(0.06 + amount * 0.1));
         }
-        return reach;
+        return reach + size / 2;
       }
       case "parallel": {
         const strands = 2 + Math.round(amount * 8);
