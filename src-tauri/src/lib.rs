@@ -5,7 +5,7 @@ mod provider;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -24,14 +24,19 @@ fn hand_over(app: &tauri::AppHandle, files: impl IntoIterator<Item = PathBuf>) {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn hand_over_running(app: &tauri::AppHandle, files: impl IntoIterator<Item = PathBuf>) {
-    use tauri::Emitter;
     hand_over(app, files);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.set_focus();
         let _ = window.emit("open-files", ());
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn carry_over(data: &std::path::Path) {
+    if !data.exists() {
+        let _ = std::fs::rename(data.with_file_name("com.apixeditor"), data);
     }
 }
 
@@ -98,13 +103,22 @@ pub fn run() {
         }
     });
     builder
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let files = args
+                .into_iter()
+                .skip(1)
+                .map(|arg| PathBuf::from(&cwd).join(arg));
+            hand_over_running(app, files);
+        }))
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(infer::Sessions::default())
         .manage(Opened::default())
         .setup(|app| {
-            hand_over(app.handle(), std::env::args_os().nth(1).map(PathBuf::from));
+            #[cfg(target_os = "linux")]
+            carry_over(&app.path().app_data_dir()?);
+            hand_over(app.handle(), std::env::args_os().skip(1).map(PathBuf::from));
             tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
                 .enable_clipboard_access()
                 .build()?;
@@ -135,4 +149,28 @@ pub fn run() {
                 hand_over_running(_app, urls.iter().filter_map(|url| url.to_file_path().ok()));
             }
         });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::carry_over;
+    use std::fs;
+
+    #[test]
+    fn data_saved_under_the_shorter_identifier_moves_once() {
+        let root = std::env::temp_dir().join(format!("apix-carry-over-{}", std::process::id()));
+        let (earlier, data) = (
+            root.join("com.apixeditor"),
+            root.join("com.apixeditor.apix"),
+        );
+        carry_over(&data);
+        assert!(!data.exists());
+        for text in ["first", "second"] {
+            fs::create_dir_all(&earlier).unwrap();
+            fs::write(earlier.join("model"), text).unwrap();
+            carry_over(&data);
+            assert_eq!(fs::read_to_string(data.join("model")).unwrap(), "first");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
 }

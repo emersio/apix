@@ -44,7 +44,7 @@ flowchart LR
 | File | What it owns |
 |---|---|
 | `main.rs` | Calls `apix_lib::run`, and hides the console window in release builds on Windows. |
-| `lib.rs` | Builds the app: the fs, dialog and opener plugins, the shared inference sessions, the main window, the command list, and on macOS the menu, whose Quit closes the window so the page asks about unsaved images. It holds `opened_files`, which hands the page the files Apix was opened with (the first command-line argument, or on macOS those Finder sends) after allowing the fs plugin to read them, and `open_feedback`, `open_notices`, `open_privacy` and `open_terms`, which open four fixed apixeditor.com pages in the browser. |
+| `lib.rs` | Builds the app: the single-instance, fs, dialog and opener plugins, the shared inference sessions, the main window, the command list, and on macOS the menu, whose Quit closes the window so the page asks about unsaved images. It holds `opened_files`, which hands the page the files Apix was opened with (the command-line arguments, those of a later launch, which exits once it has handed them to the running window, or on macOS those Finder sends) after allowing the fs plugin to read them, and `open_feedback`, `open_notices`, `open_privacy` and `open_terms`, which open four fixed apixeditor.com pages in the browser. |
 | `models.rs` | The four downloadable models (`mask-standard`, `mask-hq`, `upscale-x2`, `upscale-x4`), each with a Hugging Face URL pinned to a commit, a size and a SHA-256. Status, download into `models/` under the app data folder, and removal. |
 | `infer.rs` | ONNX Runtime through `ort`: one environment, with DirectML on Windows and CoreML on macOS, and one cached session per model. `segment` and `upscale` take raw RGBA bodies and return raw bytes. |
 | `provider.rs` | The generative provider: `ai_key_set`, `ai_key_clear`, `ai_key_state`, the key's storage, and `ai_edit`, which posts a multipart request to `{base URL}/images/edits`. |
@@ -147,7 +147,7 @@ These go from the core to the webview. `tools/check-contract.mjs` checks that ev
 |---|---|---|
 | `model-progress` | `models::model_download` | `{ id, received, total }`, about every MiB and at the end. |
 | `upscale-progress` | `infer::upscale` | `{ done, total }` tiles. |
-| `open-files` | `lib.rs`, on macOS, when Finder opens images with Apix (`RunEvent::Opened`) | None. The page then takes the waiting paths with `opened_files`. |
+| `open-files` | `lib.rs`, when a later launch hands its files to the running window, or on macOS when Finder opens images with Apix (`RunEvent::Opened`) | None. The page then takes the waiting paths with `opened_files`. |
 
 `ai.ts` listens to the first two only for the length of its call, and `main.ts` to `open-files` throughout. The page also uses the window's close request to ask
 about every unsaved tab.
