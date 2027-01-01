@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const files = (dir, ext) => readdirSync(dir, { recursive: true, withFileTypes: true })
-  .filter(entry => entry.isFile() && ext.test(entry.name))
+  .filter(entry => entry.isFile() && ext.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
   .map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
-const page = files('src', /\.ts$/).join('\n');
+const pages = files('src', /\.tsx?$/), page = pages.join('\n');
 const core = files('src-tauri/src', /\.rs$/).join('\n').replace(/'[a-z_]+\b(?!')/g, '');
 
 const close = { '(': ')', '[': ']', '{': '}', '<': '>' };
@@ -37,22 +37,48 @@ function parts(text, angles) {
   return out.map(part => part.trim()).filter(Boolean);
 }
 
-const invoked = new Map();
-for (const match of page.matchAll(/\binvoke\s*(?=[<(])/g)) {
+const calls = (text, name) => [...text.matchAll(new RegExp(`(?<!function\\s+)\\b${name}\\s*(?=[<(])`, 'g'))].map(match => {
   let at = match.index + match[0].length;
-  if (page[at] === '<') at = inside(page, at)[1];
-  const [name, arg] = parts(inside(page, at)[0], false);
-  const command = /^['"]([a-z_]+)['"]$/.exec(name)?.[1];
-  if (!command) throw Error(`invoke with a command name that isn't a string literal: ${name}`);
-  const keys = arg === undefined ? [] : arg.startsWith('{') && !/^\{\s*\.\.\./.test(arg)
-    ? parts(inside(arg, 0)[0], false).map(entry => /^['"]?([A-Za-z_$][\w$]*)['"]?\s*(?::|$)/.exec(entry)?.[1] ?? null)
-    : [null];
-  invoked.set(command, [...invoked.get(command) ?? [], keys.includes(null) ? null : keys]);
+  if (text[at] === '<') at = inside(text, at)[1];
+  return text[at] === '(' ? parts(inside(text, at)[0], false) : [];
+}).filter(args => args.length);
+const callers = pages.map(() => new Map([['invoke', true]]));
+for (let grown = true; grown;) {
+  grown = false;
+  pages.forEach((text, i) => {
+    const handed = [...callers[i].keys()].flatMap(name => calls(text, name));
+    for (const match of text.matchAll(
+      /(export\s+)?(?:async\s+)?(?:function\s+(\w+)\s*(?:<\w+>)?|const\s+(\w+)\s*=\s*(?:async\s*)?)(?=\(\s*\w+\s*:)/g)) {
+      const [, exported, declared, assigned] = match, name = declared ?? assigned;
+      const [first, second] = parts(inside(text, match.index + match[0].length)[0], false).map(param => /^\w+/.exec(param)?.[0]);
+      const through = handed.filter(args => args[0] === first);
+      if (!through.length) continue;
+      const whole = second !== undefined && through.every(args => args[1] === second);
+      for (const known of exported ? callers : [callers[i]]) if (!known.has(name)) { known.set(name, whole); grown = true; }
+    }
+  });
 }
+
+const invoked = new Map();
+let indirect = false;
+const passed = arg => arg === undefined ? [] : arg.startsWith('{') && !/^\{\s*\.\.\./.test(arg)
+  ? parts(inside(arg, 0)[0], false).map(entry => /^['"]?([A-Za-z_$][\w$]*)['"]?\s*(?::|$)/.exec(entry)?.[1] ?? null)
+  : [null];
+const invoke = (command, keys) => invoked.set(command, [...invoked.get(command) ?? [], keys.includes(null) ? null : keys]);
+pages.forEach((text, i) => {
+  for (const [name, arg, whole] of [...callers[i]].flatMap(([caller, whole]) => calls(text, caller).map(args => [args[0], args[1], whole]))) {
+    const command = /^['"]([a-z_]+)['"]$/.exec(name)?.[1];
+    if (command) invoke(command, whole ? passed(arg) : [null]);
+    else if (/^\w+$/.test(name)) indirect = true;
+    else throw Error(`invoke with a command name that is neither a string literal nor a variable: ${name}`);
+  }
+  for (const match of text.matchAll(/\b(?:command|\w+Command)=["']([a-z_]+)["'](\s+args=(?=\{\{))?/g))
+    invoke(match[1], match[2] ? passed(inside(text, match.index + match[0].length)[0].trim()) : [null]);
+});
 
 const injected = /^(?:&?(?:tauri::)?(?:ipc::)?)(AppHandle|State|Window|WebviewWindow|Webview|Request)\b/;
 const defined = new Map();
-for (const match of core.matchAll(/#\[tauri::command[^\]]*\]\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*(?=[<(])/g)) {
+for (const match of core.matchAll(/#\[tauri::command[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\s*(?=[<(])/g)) {
   let at = match.index + match[0].length;
   if (core[at] === '<') at = inside(core, at)[1];
   const params = parts(inside(core, at)[0], true).map(param => /^(?:mut\s+)?([a-z_][a-z0-9_]*)\s*:\s*(.+)$/s.exec(param));
@@ -66,7 +92,9 @@ const handler = /generate_handler!\s*(?=\[)/.exec(core);
 if (!handler) throw Error('No generate_handler! in src-tauri/src.');
 const registered = parts(inside(core, handler.index + handler[0].length)[0], true).map(path => path.split('::').pop());
 
-const emitted = [...core.matchAll(/\.emit\s*\(\s*"([a-z0-9_:-]+)"/g)].map(m => m[1]);
+if (indirect) for (const name of registered) if (!invoked.has(name) && new RegExp(`['"]${name}['"]`).test(page)) invoke(name, [null]);
+
+const emitted = [...core.matchAll(/\.emit(?:_to\s*\(\s*"[^"]*"\s*,|\s*\()\s*"([a-z0-9_:-]+)"/g)].map(m => m[1]);
 const listened = [...page.matchAll(/\blisten\s*(?:<[^(]*>)?\s*\(\s*['"]([a-z0-9_:-]+)['"]/g)].map(m => m[1]);
 
 let failed = false;

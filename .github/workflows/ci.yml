@@ -30,6 +30,12 @@ jobs:
           cache: npm
       - run: npm ci
 
+      - name: Check IPC contract
+        run: node tools/check-contract.mjs
+
+      - name: Check third-party notices
+        run: node tools/check-notices.mjs
+
       - name: Build the page Tauri embeds
         run: npm run build
 
@@ -39,14 +45,8 @@ jobs:
       - name: Run tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Check IPC contract
-        run: node tools/check-contract.mjs
-
       - name: Check permissions
         run: node tools/check-permissions.mjs
-
-      - name: Check third-party notices
-        run: node tools/check-notices.mjs
 
   test-windows:
     runs-on: windows-latest
