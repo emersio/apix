@@ -133,10 +133,17 @@ function standardLicense(crate, id) {
   return { name: license.name, text: clean(license.text) };
 }
 
+const unfilledAppendix = /\s*(?:END OF TERMS AND CONDITIONS)?\s*(?:APPENDIX: How to apply the Apache License to your work\.[\s\S]{0,800}Copyright [[{]yyyy[\]}] [[{]name of copyright owner[\]}][\s\S]{0,700}limitations under the License\.)?\s*$/;
+const sameText = text => text.replace(unfilledAppendix, '').replace(/\s+/g, ' ').trim();
+
 function grouped(entries) {
   const byText = new Map();
-  for (const [heading, text] of entries) byText.set(text, new Set([...byText.get(text) ?? [], heading]));
-  return [...byText].map(([text, headings]) => [[...headings].sort().join('\n'), text]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [heading, text] of entries) {
+    const group = byText.get(sameText(text)) ?? { text, headings: new Set() };
+    byText.set(sameText(text), group);
+    group.headings.add(heading);
+  }
+  return [...byText.values()].map(({ text, headings }) => [[...headings].sort().join('\n'), text]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 const rust = [];

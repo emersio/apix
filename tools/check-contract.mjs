@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const files = (dir, ext) => readdirSync(dir, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile() && ext.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
   .map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
-const pages = files('src', /\.tsx?$/), page = pages.join('\n');
+const pages = files('src', /\.(?:tsx?|svelte)$/), page = pages.join('\n');
 const core = files('src-tauri/src', /\.rs$/).join('\n').replace(/'[a-z_]+\b(?!')/g, '');
 
 const close = { '(': ')', '[': ']', '{': '}', '<': '>' };

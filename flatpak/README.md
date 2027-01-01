@@ -28,15 +28,19 @@ flatpak install --user -y flathub org.flatpak.Builder
 From the repository root:
 
 ```sh
-flatpak run --command=flathub-build org.flatpak.Builder --install flatpak/com.apixeditor.apix.yml
+flatpak run org.flatpak.Builder --force-clean --user --install --install-deps-from=flathub \
+  --mirror-screenshots-url=https://dl.flathub.org/media --compose-url-policy=full \
+  --repo=repo builddir flatpak/com.apixeditor.apix.yml
 flatpak run com.apixeditor.apix
 ```
 
 In WSL, add `--disable-rofiles-fuse` to the build command.
 
-`flathub-build` builds the way Flathub does, into `builddir/` and the OSTree repo `repo/`, with its cache in
-`.flatpak-builder/`. All three are gitignored and left out of the build's own source copy. To make a bundle
-like the one on GitHub Releases:
+This builds into `builddir/` and the OSTree repo `repo/`, with its cache in `.flatpak-builder/`. All three are
+gitignored and left out of the build's own source copy. Flathub's own `flathub-build` refuses this manifest, because
+its source is the folder above it.
+
+To make a bundle like the one on GitHub Releases:
 
 ```sh
 flatpak build-bundle repo Apix.flatpak com.apixeditor.apix \
