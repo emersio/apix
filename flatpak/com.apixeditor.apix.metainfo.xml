@@ -68,6 +68,13 @@
   </supports>
 
   <releases>
+    <release version="1.3.1" date="2027-01-01">
+      <description>
+        <p>On Windows and Linux, opening a file while Apix is running adds a tab to its window instead of starting a second copy. Several files selected at once all open as tabs.</p>
+        <p>On Linux, Apix's window matches its launcher entry. Preferences and downloaded AI models move to a new folder the first time it starts.</p>
+        <p>On the Microsoft Store, Apix's publisher name is now emersio.</p>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-30">
       <description>
         <p>Apix has a new interface: redrawn icons, new panels and dialogs, four workspace shades from dark to light, and sixteen accent colors.</p>
