@@ -8,7 +8,7 @@ const acl = JSON.parse(readFileSync(manifests, 'utf8'));
 
 const granted = new Set(), denied = new Set(), seen = new Set();
 const pluginOf = name => acl[`core:${name}`] ? `core:${name}` : name;
-function grant(id, within) {
+function grant(id, within = '__app-acl__') {
   const at = id.lastIndexOf(':'), plugin = at < 0 ? within : id.slice(0, at), name = at < 0 ? id : id.slice(at + 1);
   if (seen.has(`${plugin}:${name}`)) return;
   seen.add(`${plugin}:${name}`);
@@ -87,7 +87,7 @@ const packageFile = name => name.startsWith('api/')
 const windows = { getCurrentWindow: 'Window', getCurrentWebviewWindow: 'WebviewWindow', getCurrentWebview: 'Webview' };
 
 const used = [];
-for (const entry of readdirSync('src', { recursive: true, withFileTypes: true }).filter(e => e.isFile() && e.name.endsWith('.ts'))) {
+for (const entry of readdirSync('src', { recursive: true, withFileTypes: true }).filter(e => e.isFile() && /(?<!\.test)\.tsx?$/.test(e.name))) {
   const path = join(entry.parentPath, entry.name).replace(/\\/g, '/'), text = readFileSync(path, 'utf8');
   for (const m of text.matchAll(/import \{([^}]*)\} from ['"]@tauri-apps\/([\w/-]+)['"]/g)) {
     if (m[2] === 'api/core') continue;
@@ -107,6 +107,13 @@ for (const entry of readdirSync('src', { recursive: true, withFileTypes: true })
 
 const problems = [];
 let checked = 0;
+if (acl['__app-acl__']) {
+  const core = readdirSync('src-tauri/src', { recursive: true, withFileTypes: true }).filter(e => e.isFile() && e.name.endsWith('.rs'))
+    .map(e => readFileSync(join(e.parentPath, e.name), 'utf8')).join('\n');
+  const commands = /generate_handler!\s*\[([^\]]*)\]/.exec(core)?.[1].split(',').map(path => path.trim().split('::').pop()).filter(Boolean);
+  if (!commands) throw Error('No generate_handler! in src-tauri/src.');
+  used.push(...commands.map(name => ({ where: 'src-tauri/src', api: name, commands: [`__app-acl__|${name}`] })));
+}
 for (const { where, api, commands: needed } of used)
   for (const command of needed) {
     checked++;
