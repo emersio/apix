@@ -15,7 +15,7 @@
 
   <Properties>
     <DisplayName>Apix</DisplayName>
-    <PublisherDisplayName>terminalis</PublisherDisplayName>
+    <PublisherDisplayName>emersio</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
