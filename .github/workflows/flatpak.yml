@@ -82,3 +82,13 @@ jobs:
 
       - name: Lint the build
         run: flatpak-builder-lint --exceptions --user-exceptions flatpak/lint-exceptions.json repo repo
+
+      - name: Install the bundle and open the app
+        run: |
+          flatpak install -y --noninteractive ./*_x86_64.flatpak
+          status=0
+          timeout 20 xvfb-run --auto-servernum dbus-run-session -- flatpak run com.apixeditor.apix || status=$?
+          if [ "$status" != 124 ]; then
+            echo "::error::The app closed by itself with exit code $status"
+            exit 1
+          fi

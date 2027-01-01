@@ -87,7 +87,7 @@ const packageFile = name => name.startsWith('api/')
 const windows = { getCurrentWindow: 'Window', getCurrentWebviewWindow: 'WebviewWindow', getCurrentWebview: 'Webview' };
 
 const used = [];
-for (const entry of readdirSync('src', { recursive: true, withFileTypes: true }).filter(e => e.isFile() && /(?<!\.test)\.tsx?$/.test(e.name))) {
+for (const entry of readdirSync('src', { recursive: true, withFileTypes: true }).filter(e => e.isFile() && /(?<!\.test)\.(?:tsx?|svelte)$/.test(e.name))) {
   const path = join(entry.parentPath, entry.name).replace(/\\/g, '/'), text = readFileSync(path, 'utf8');
   for (const m of text.matchAll(/import \{([^}]*)\} from ['"]@tauri-apps\/([\w/-]+)['"]/g)) {
     if (m[2] === 'api/core') continue;
