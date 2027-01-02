@@ -4,11 +4,10 @@
 # Windows SDK provides makeappx.exe.
 #
 #   pwsh tools\package-msix.ps1                 # version from package.json
-#   pwsh tools\package-msix.ps1 -Version 1.2.3  # override (CI passes package.json's version)
+#   pwsh tools\package-msix.ps1 -Version 1.2.3  # override
 #
 # -Version takes X.Y.Z and sets the package version to X.Y.Z.0 (the Store
-# reserves the 4th part) WITHOUT editing the committed manifest, so CI keeps the
-# MSIX version locked to the release tag with a single source of truth.
+# reserves the 4th part) WITHOUT editing the committed manifest.
 param([string]$Version)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

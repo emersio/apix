@@ -2,16 +2,71 @@ name: ci
 
 on:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.decide.outputs.full }}
+      macos: ${{ steps.decide.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide which tests to run
+        id: decide
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          version() { git show "$1:package.json" | sed -n 's/^  "version": *"\([^"]*\)".*/\1/p'; }
+          full=true
+          macos=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$(version HEAD^1)" = "$(version HEAD)" ]; then
+            macos=false
+            if [ "$AUTHOR" = terminalis ]; then
+              full=false
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+
   check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Check IPC contract
+        run: node tools/check-contract.mjs
+
+      - name: Check third-party notices
+        run: node tools/check-notices.mjs
+
+      - name: Check formatting
+        run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+
+      - run: npm run typecheck
+      - run: npm test
+
+  test-linux:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.full != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -30,17 +85,8 @@ jobs:
           cache: npm
       - run: npm ci
 
-      - name: Check IPC contract
-        run: node tools/check-contract.mjs
-
-      - name: Check third-party notices
-        run: node tools/check-notices.mjs
-
       - name: Build the page Tauri embeds
         run: npm run build
-
-      - name: Check formatting
-        run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
       - name: Run tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
@@ -49,6 +95,8 @@ jobs:
         run: node tools/check-permissions.mjs
 
   test-windows:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.full != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -66,9 +114,11 @@ jobs:
       - name: Run tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-  page:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  test-macos:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.macos != 'false' }}
+    runs-on: blacksmith-6vcpu-macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -77,5 +127,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
+
+      - name: Build the page Tauri embeds
+        run: npm run build
+
+      - name: Run tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml

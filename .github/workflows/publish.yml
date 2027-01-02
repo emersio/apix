@@ -1,0 +1,114 @@
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      flatpak-run: ${{ steps.runs.outputs.flatpak }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the app version from package.json
+        id: read
+        run: |
+          version=$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Fail if tag does not match the app version
+        env:
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "tag $GITHUB_REF_NAME does not match package.json version v$VERSION" >&2
+            exit 1
+          fi
+
+      - name: Find the release PR's runs that built this tree
+        id: runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flatpak=$(bash tools/find-run.sh flatpak.yml)
+          windows=$(bash tools/find-run.sh windows.yml)
+          echo "flatpak=$flatpak" >> "$GITHUB_OUTPUT"
+          echo "[Microsoft Store package]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$windows)" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: version
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - name: Check that PACKAGES_REPO is set
+        env:
+          PACKAGES_REPO: ${{ vars.PACKAGES_REPO }}
+        run: test -n "$PACKAGES_REPO" || { echo "::error::The PACKAGES_REPO Actions variable is not set"; exit 1; }
+
+      - uses: actions/checkout@v7
+
+      - name: Download the release PR's Flatpak bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.version.outputs.flatpak-run }}
+        run: gh run download "$RUN" -n apix-flatpak-x86_64 -D dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*_x86_64.flatpak \
+            --verify-tag --generate-notes --title "Apix $VERSION"
+
+      # GITHUB_TOKEN can't start workflows in another repository, so this uses a separate token.
+      - name: Add the bundle to the Flatpak repository
+        env:
+          GH_TOKEN: ${{ secrets.PACKAGES_RELEASE_TOKEN }}
+          PACKAGES_REPO: ${{ vars.PACKAGES_REPO }}
+        run: gh workflow run publish.yml --repo "$PACKAGES_REPO" --ref main
+
+  publish-macos:
+    runs-on: ubuntu-latest
+    needs: [version, publish]
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the release PR's signed app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(bash tools/find-run.sh macos.yml)
+          gh run download "$run" -n macos-signed -D dist
+
+      - name: Add the macOS zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*_macos.zip --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Update the Homebrew cask
+        env:
+          GH_TOKEN: ${{ secrets.PACKAGES_RELEASE_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          SHA=$(sha256sum dist/*_macos.zip | cut -d' ' -f1)
+          gh workflow run bump.yml --repo emersio/homebrew-tap --ref main \
+            -f cask=apix -f version="$VERSION" -f sha256="$SHA"
