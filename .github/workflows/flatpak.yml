@@ -4,23 +4,20 @@ on:
   pull_request:
     paths:
       - flatpak/**
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - package-lock.json
-      - src-tauri/tauri*.json
       - tools/flatpak-cargo-sources.sh
       - tools/flatpak-node-sources.sh
       - .github/workflows/flatpak.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  flatpak:
+  build-flatpak:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
@@ -29,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Read the app version from package.json
         id: read
@@ -82,6 +79,18 @@ jobs:
 
       - name: Lint the build
         run: flatpak-builder-lint --exceptions --user-exceptions flatpak/lint-exceptions.json repo repo
+
+  verify-flatpak:
+    runs-on: ubuntu-latest
+    needs: build-flatpak
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: apix-flatpak-x86_64
 
       - name: Install the bundle and open the app
         run: |
